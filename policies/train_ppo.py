@@ -84,7 +84,7 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
         SwarmMetricsCallback(run_dir, total),
         EvalTrajectoryCallback(run_dir, cfg["env"], ev.get("every_rollouts", 10),
                                ev.get("fleets", ["homogeneous_10"]),
-                               ev.get("tasks", ["formation", "figure8"]), ev.get("episodes", 2)),
+                               ev.get("tasks", ["formation", "figure8", "swap"]), ev.get("episodes", 2)),
         CheckpointCallback(save_freq=n_steps * int(cfg.get("checkpoint_every_rollouts", 50)),
                            save_path=str(run_dir / "checkpoints"), name_prefix="ppo"),
     ])

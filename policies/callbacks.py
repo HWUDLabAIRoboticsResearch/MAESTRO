@@ -17,7 +17,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from envs.swarm_env import SwarmEnv, rollout
 from robots.capabilities import fleet_constraints
 
-SWARM_KEYS = ("episode_return", "track_err", "tail_err", "final_err", "success",
+SWARM_KEYS = ("episode_return", "track_err", "tail_err", "final_err", "success", "safe_success",
               "drone_success", "collisions", "near_misses", "boundary_violation")
 
 
@@ -65,7 +65,7 @@ class SwarmMetricsCallback(BaseCallback):
             for b in self.buf:
                 by_kind[b["kind"]].append(b)
             for kind, items in by_kind.items():
-                for k in ("success", "track_err", "collisions"):
+                for k in ("success", "safe_success", "track_err", "collisions"):
                     self.logger.record(f"swarm_{kind}/{k}", float(np.mean([b[k] for b in items])))
             self.logger.record("swarm/world_episodes", self.episodes)
             self.buf.clear()
@@ -73,7 +73,7 @@ class SwarmMetricsCallback(BaseCallback):
         fps = self.num_timesteps / max(elapsed, 1e-6)
         vals = self.logger.name_to_value
         print(f"[{self.num_timesteps:>11,d}/{self.total:,d}] {fps:>6.0f} steps/s | "
-              f"success {vals.get('swarm/success', float('nan')):.2f} | "
+              f"safe success {vals.get('swarm/safe_success', float('nan')):.2f} | "
               f"track err {vals.get('swarm/track_err', float('nan')):.3f} m | "
               f"collisions/ep {vals.get('swarm/collisions', float('nan')):.1f}", flush=True)
         write_status(self.run_dir, state="running", timesteps=int(self.num_timesteps),
@@ -135,7 +135,7 @@ class EvalTrajectoryCallback(BaseCallback):
                             box_lo=tr["box_lo"], box_hi=tr["box_hi"], ids=np.array(tr["ids"]),
                             kind=tr["kind"], shape=tr["shape"], fleet=fleet, timesteps=step,
                             metrics=json.dumps(tr["metrics"]))
-                for k in ("success", "track_err", "collisions"):
+                for k in ("success", "safe_success", "track_err", "collisions"):
                     self.logger.record(f"eval_{fleet}/{task}_{k}", float(np.mean([m[k] for m in ms])))
                 all_metrics += ms
                 rows.append({"fleet": fleet, "task": task,

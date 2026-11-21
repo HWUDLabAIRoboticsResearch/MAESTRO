@@ -37,8 +37,8 @@ STATE_LABEL = {
     "running": "● Running", "finished": "✓ Finished", "stopped": "■ Stopped", "crashed": "✕ Crashed",
     "stale": "⚠ No update for 2+ min", "starting": "… Starting", "unknown": "? Unknown",
 }
-HEADLINE = ["rollout/ep_rew_mean", "swarm/success", "swarm/track_err", "swarm/collisions",
-            "eval/success", "eval/track_err"]
+HEADLINE = ["rollout/ep_rew_mean", "swarm/safe_success", "swarm/track_err", "swarm/collisions",
+            "eval/safe_success", "eval/track_err"]
 
 
 def theme() -> str:
@@ -247,7 +247,7 @@ def trajectories_tab():
 
     m = tr["metrics"]
     mc = st.columns(5)
-    mc[0].metric("Success", "yes" if m["success"] >= 1 else "no")
+    mc[0].metric("Collision-free success", "yes" if m.get("safe_success", 0) >= 1 else "no")
     mc[1].metric("On target", f"{m['drone_success']:.0%}")
     mc[2].metric("Mean error", f"{m['track_err']:.2f} m")
     mc[3].metric("Collisions", m["collisions"])

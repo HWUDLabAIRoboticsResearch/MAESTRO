@@ -9,6 +9,9 @@ simulator can evaluate all worlds and drones in a single vectorised call:
 
 * static formations (line, circle, grid, triangle, scatter): ax = ay = 0
 * figure 8 (lemniscate of Gerono / Lissajous 1:2): ax, ay > 0, drones phase-shifted
+* swap (antipodal, rows, pairs, shuffle): static goals, but the task also sets
+  the start positions so that straight-line paths cross or meet head-on. These
+  are the tasks where flying straight at the target collides.
 
 Targets are clipped into each drone's allowed box, so a drone that cannot
 reach part of the task does the closest feasible thing instead (the "do as
@@ -23,7 +26,8 @@ from scipy.optimize import linear_sum_assignment
 
 from envs.arena import ARENA_HI, ARENA_LO
 
-TASK_KINDS = ("formation", "figure8")
+TASK_KINDS = ("formation", "figure8", "swap")
+SWAP_VARIANTS = ("antipodal", "rows", "pairs", "shuffle")
 SHAPES = ("circle", "line", "grid", "triangle", "scatter")
 TARGET_MARGIN = 0.12  # keep targets this far inside each drone's box
 
@@ -39,6 +43,7 @@ class TaskParams:
     omega: float
     phase: np.ndarray  # (N,)
     rot: float
+    start: np.ndarray | None = None  # (N, 3) if the task fixes start positions
 
 
 def evaluate_targets(base, amp, omega, phase, rot, t, box_lo, box_hi):
@@ -165,6 +170,7 @@ def sample_task(
     min_spacing: float = 0.35,
     fig8_speed: tuple[float, float] = (0.15, 0.6),
     fig8_spacing: float = 0.30,
+    swap_probs: dict[str, float] | None = None,
 ) -> TaskParams:
     n = len(start)
     kinds = list(task_probs)
@@ -178,8 +184,93 @@ def sample_task(
         return TaskParams(kind, shape, base, np.zeros((n, 2)), 0.0, np.zeros(n), 0.0)
     if kind == "figure8":
         return _sample_figure8(rng, start, max_speed, box_lo, box_hi, fig8_speed, fig8_spacing)
+    if kind == "swap":
+        swap_probs = swap_probs or {v: 1.0 for v in SWAP_VARIANTS}
+        variants = list(swap_probs)
+        variant = variants[rng.choice(len(variants), p=_norm(swap_probs.values()))]
+        return _sample_swap(rng, n, variant, box_lo, box_hi, min_spacing)
     raise ValueError(f"unknown task kind {kind}")
 
+
+# ---------------------------------------------------------------------------
+# Swap tasks
+# ---------------------------------------------------------------------------
+
+def _common_z_range(box_lo, box_hi):
+    """Altitude range inside every drone's height band, or the arena range if none."""
+    lo, hi = ARENA_LO + TARGET_MARGIN, ARENA_HI - TARGET_MARGIN
+    z_lo = max(lo[2], float(box_lo[:, 2].max()) + TARGET_MARGIN)
+    z_hi = min(hi[2], float(box_hi[:, 2].min()) - TARGET_MARGIN)
+    if z_lo > z_hi:
+        z_lo, z_hi = lo[2] + 0.15, hi[2] - 0.15
+    return z_lo, z_hi
+
+
+def _place_2d(rng, pts: np.ndarray, rotate: bool = True, tries: int = 50) -> np.ndarray | None:
+    """Randomly rotate and translate 2D points so they fit in the arena (or None)."""
+    lo, hi = (ARENA_LO + TARGET_MARGIN)[:2], (ARENA_HI - TARGET_MARGIN)[:2]
+    for _ in range(tries):
+        a = rng.uniform(0, 2 * np.pi) if rotate else 0.0
+        c, s = np.cos(a), np.sin(a)
+        q = pts @ np.array([[c, s], [-s, c]])
+        room_lo, room_hi = lo - q.min(0), hi - q.max(0)
+        if np.all(room_lo <= room_hi):
+            return q + rng.uniform(room_lo, room_hi)
+    return None
+
+
+def _swap_layout(rng, n: int, variant: str, spacing: float) -> tuple[np.ndarray, np.ndarray]:
+    """2D start and goal points (n, 2) for a swap variant."""
+    lo, hi = (ARENA_LO + TARGET_MARGIN)[:2], (ARENA_HI - TARGET_MARGIN)[:2]
+    for _ in range(100):
+        if variant == "antipodal":
+            r_min = spacing / (2 * np.sin(np.pi / n)) if n > 1 else 0.3
+            r = rng.uniform(max(r_min, 0.3), max(r_min, 0.3) + 0.35)
+            ang = 2 * np.pi * np.arange(n) / n + rng.uniform(0, 2 * np.pi)
+            start = r * np.column_stack([np.cos(ang), np.sin(ang)])
+            goal = -start
+            placed = _place_2d(rng, np.vstack([start, goal]), rotate=False)
+        elif variant == "rows":
+            k = (n + 1) // 2
+            dx = rng.uniform(spacing, spacing * 1.4)
+            gap = rng.uniform(0.6, 1.6)
+            xs = (np.arange(n) % k - (k - 1) / 2) * dx
+            ys = np.where(np.arange(n) < k, -gap / 2, gap / 2)
+            start = np.column_stack([xs, ys])
+            goal = np.column_stack([xs, -ys])  # straight across: head-on with the opposite drone
+            placed = _place_2d(rng, np.vstack([start, goal]))
+        elif variant in ("pairs", "shuffle"):
+            start = _scatter(rng, n, lo, hi, spacing)
+            perm = rng.permutation(n)
+            if variant == "pairs":  # disjoint pairs exchange positions
+                goal_idx = np.arange(n)
+                for a, b in zip(perm[0::2], perm[1::2]):
+                    goal_idx[a], goal_idx[b] = b, a
+            else:  # derangement: every drone moves
+                while np.any(perm == np.arange(n)) and n > 1:
+                    perm = rng.permutation(n)
+                goal_idx = perm
+            return start, start[goal_idx]
+        else:
+            raise ValueError(f"unknown swap variant {variant}")
+        if placed is not None:
+            return placed[:n], placed[n:]
+    raise RuntimeError(f"could not place swap layout {variant} for {n} drones")
+
+
+def _sample_swap(rng, n, variant, box_lo, box_hi, spacing) -> TaskParams:
+    start2, goal2 = _swap_layout(rng, n, variant, spacing)
+    z = rng.uniform(*_common_z_range(box_lo, box_hi))
+    start = np.column_stack([start2, np.full(n, z)])
+    goal = np.column_stack([goal2, np.full(n, z)])
+    # Capability-aware allocation: drone i takes start/goal slot k only if both
+    # are inside its allowed box (penalised otherwise), via Hungarian assignment.
+    out_s = np.any((start[None] < box_lo[:, None]) | (start[None] > box_hi[:, None]), axis=-1)
+    out_g = np.any((goal[None] < box_lo[:, None]) | (goal[None] > box_hi[:, None]), axis=-1)
+    _, col = linear_sum_assignment(out_s.astype(float) + out_g + 1e-3 * rng.random((n, n)))
+    start, goal = start[col], goal[col]
+    start = np.clip(start, box_lo + TARGET_MARGIN, box_hi - TARGET_MARGIN)
+    return TaskParams("swap", variant, goal, np.zeros((n, 2)), 0.0, np.zeros(n), 0.0, start=start)
 
 
 def figure8_min_spacing(center, ax, ay, rot, phase, z, box_lo, box_hi, samples: int = 90) -> float:

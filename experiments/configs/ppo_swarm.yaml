@@ -12,7 +12,7 @@ env:
   k_neighbours: 4
   constraint_randomization: true
   p_heterogeneous: 0.6
-  tasks: {formation: 0.6, figure8: 0.4}
+  tasks: {formation: 0.4, figure8: 0.3, swap: 0.3}
   # reward weights; see envs/swarm_core.py DEFAULT_REWARD for the full list
   reward:
     collision: 2.0
@@ -41,6 +41,6 @@ eval:
   every_rollouts: 10
   episodes: 2                 # per fleet x task
   fleets: [homogeneous_10, mixed_10]
-  tasks: [formation, figure8]
+  tasks: [formation, figure8, swap]
 
 checkpoint_every_rollouts: 50

@@ -20,7 +20,7 @@ from dashboard.plots import trajectory_3d_figure  # noqa: E402
 from envs.swarm_env import SwarmEnv, rollout  # noqa: E402
 from policies.baselines import greedy_tracking  # noqa: E402
 from robots.capabilities import FLEETS_DIR, fleet_constraints  # noqa: E402
-from tasks.targets import SHAPES  # noqa: E402
+from tasks.targets import SHAPES, SWAP_VARIANTS, TASK_KINDS  # noqa: E402
 
 st.set_page_config(page_title="MAESTRO 3D viewer", layout="wide")
 RANDOM_FLEET = "random (training distribution)"
@@ -63,8 +63,9 @@ if source == "Run a new episode":
         model_name = st.selectbox("Model", model_files(run.path), disabled=controller != "Trained policy")
         fleets = sorted(p.stem for p in FLEETS_DIR.glob("*.yaml")) + [RANDOM_FLEET]
         fleet = st.selectbox("Fleet", fleets, index=fleets.index("mixed_10") if "mixed_10" in fleets else 0)
-        task = st.radio("Task", ["formation", "figure8"], horizontal=True)
-        shape = st.selectbox("Shape", ["random", *SHAPES], disabled=task != "formation")
+        task = st.radio("Task", list(TASK_KINDS), horizontal=True)
+        variants = {"formation": SHAPES, "swap": SWAP_VARIANTS}.get(task, ())
+        shape = st.selectbox("Shape / variant", ["random", *variants], disabled=not variants)
         seed = st.number_input("Seed (task instance and start positions)", 0, 10**6, 0)
         go = st.button("Run episode", type="primary", width="stretch")
 
@@ -109,7 +110,7 @@ if tr is None:
 m = tr["metrics"]
 st.subheader(f"{tr['fleet']} · {tr['kind']} ({tr['shape']}) · {tr['who']}")
 c = st.columns(6)
-c[0].metric("Success", "yes" if m["success"] >= 1 else "no")
+c[0].metric("Collision-free success", "yes" if m.get("safe_success", 0) >= 1 else "no")
 c[1].metric("On target", f"{m['drone_success']:.0%}")
 c[2].metric("Mean error", f"{m['track_err']:.2f} m")
 c[3].metric("Final error", f"{m['final_err']:.2f} m")

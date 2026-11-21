@@ -52,12 +52,13 @@ DEFAULT_ENV = {
     "start_min_spacing": 0.35,
     "constraint_randomization": True,
     "p_heterogeneous": 0.6,
-    "tasks": {"formation": 0.6, "figure8": 0.4},
+    "tasks": {"formation": 0.4, "figure8": 0.3, "swap": 0.3},
     "shapes": None,            # None = all shapes equally likely
+    "swap_variants": None,     # None = antipodal, rows, pairs, shuffle equally likely
     "formation_spacing": 0.35,
     "figure8_speed": [0.15, 0.6],
     "figure8_spacing": 0.30,   # min target separation on the loop; 10 drones max out near 0.35 m
-    "success_tol": {"formation": 0.10, "figure8": 0.15},
+    "success_tol": {"formation": 0.10, "figure8": 0.15, "swap": 0.10},
     "reward": DEFAULT_REWARD,
 }
 
@@ -147,8 +148,12 @@ class SwarmCore:
             self.tau[m] = self.rng.uniform(*c["tau_range"])
             task_probs = {task_kind: 1.0} if task_kind else c["tasks"]
             shape_probs = {shape: 1.0} if shape else c["shapes"]
+            swap_probs = {shape: 1.0} if shape else c["swap_variants"]
             tp = sample_task(self.rng, self.pos[m], ms, lo, hi, task_probs, shape_probs,
-                             c["formation_spacing"], tuple(c["figure8_speed"]), c["figure8_spacing"])
+                             c["formation_spacing"], tuple(c["figure8_speed"]), c["figure8_spacing"],
+                             swap_probs)
+            if tp.start is not None:  # the task fixes where drones begin (swap tasks)
+                self.pos[m] = tp.start
             self.base[m], self.amp[m], self.omega[m] = tp.base, tp.amp, tp.omega
             self.phase[m], self.rot[m], self.kind[m], self.shape[m] = tp.phase, tp.rot, tp.kind, tp.shape
             self.t[m] = 0.0
@@ -267,6 +272,9 @@ class SwarmCore:
             "tail_err": float(tail.mean()),
             "final_err": float(final_dist.mean()),
             "success": float(tail.mean() < tol),
+            # Point masses pass through each other, so arriving is not enough:
+            # this is the headline metric (on target AND no collision all episode).
+            "safe_success": float(tail.mean() < tol and s.collisions[m] == 0),
             "drone_success": float((tail < tol).mean()),
             "collisions": int(s.collisions[m]),
             "near_misses": int(s.near_misses[m]),

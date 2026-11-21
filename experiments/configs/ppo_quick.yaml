@@ -14,5 +14,5 @@ eval:
   every_rollouts: 5
   episodes: 1
   fleets: [homogeneous_10, mixed_10]
-  tasks: [formation, figure8]
+  tasks: [formation, figure8, swap]
 checkpoint_every_rollouts: 25

@@ -85,7 +85,7 @@ def list_trajectories(run_path: Path) -> pd.DataFrame:
     """Index of saved eval trajectories: timesteps, fleet, task, path."""
     rows = []
     for f in (run_path / "eval").glob("traj_*.npz"):
-        m = re.match(r"traj_(\d+)_(.+)_(formation|figure8)\.npz$", f.name)
+        m = re.match(r"traj_(\d+)_(.+)_([a-z0-9]+)\.npz$", f.name)  # fleet names may contain "_"
         if m:
             rows.append({"timesteps": int(m.group(1)), "fleet": m.group(2), "task": m.group(3), "path": f})
     return pd.DataFrame(rows, columns=["timesteps", "fleet", "task", "path"]).sort_values("timesteps")
