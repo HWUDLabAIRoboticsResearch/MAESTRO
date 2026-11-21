@@ -56,6 +56,7 @@ DEFAULT_ENV = {
     "shapes": None,            # None = all shapes equally likely
     "formation_spacing": 0.35,
     "figure8_speed": [0.15, 0.6],
+    "figure8_spacing": 0.30,   # min target separation on the loop; 10 drones max out near 0.35 m
     "success_tol": {"formation": 0.10, "figure8": 0.15},
     "reward": DEFAULT_REWARD,
 }
@@ -147,7 +148,7 @@ class SwarmCore:
             task_probs = {task_kind: 1.0} if task_kind else c["tasks"]
             shape_probs = {shape: 1.0} if shape else c["shapes"]
             tp = sample_task(self.rng, self.pos[m], ms, lo, hi, task_probs, shape_probs,
-                             c["formation_spacing"], tuple(c["figure8_speed"]))
+                             c["formation_spacing"], tuple(c["figure8_speed"]), c["figure8_spacing"])
             self.base[m], self.amp[m], self.omega[m] = tp.base, tp.amp, tp.omega
             self.phase[m], self.rot[m], self.kind[m], self.shape[m] = tp.phase, tp.rot, tp.kind, tp.shape
             self.t[m] = 0.0

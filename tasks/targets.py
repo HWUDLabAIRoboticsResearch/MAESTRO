@@ -164,6 +164,7 @@ def sample_task(
     shape_probs: dict[str, float] | None = None,
     min_spacing: float = 0.35,
     fig8_speed: tuple[float, float] = (0.15, 0.6),
+    fig8_spacing: float = 0.30,
 ) -> TaskParams:
     n = len(start)
     kinds = list(task_probs)
@@ -176,35 +177,88 @@ def sample_task(
         base = assign_slots(start, slots, box_lo, box_hi)
         return TaskParams(kind, shape, base, np.zeros((n, 2)), 0.0, np.zeros(n), 0.0)
     if kind == "figure8":
-        return _sample_figure8(rng, n, max_speed, fig8_speed)
+        return _sample_figure8(rng, start, max_speed, box_lo, box_hi, fig8_speed, fig8_spacing)
     raise ValueError(f"unknown task kind {kind}")
 
 
-def _sample_figure8(rng, n, max_speed, speed_range) -> TaskParams:
+
+def figure8_min_spacing(center, ax, ay, rot, phase, z, box_lo, box_hi, samples: int = 90) -> float:
+    """Smallest distance between any two drones' targets over one full lap (m).
+
+    Evaluated on the targets after clipping into each drone's box, i.e. on what
+    the drones will actually be asked to fly.
+    """
+    n = len(phase)
+    th = np.linspace(0, 2 * np.pi, samples, endpoint=False)
+    base = np.broadcast_to(np.column_stack([np.tile(center, (n, 1)), z]), (samples, n, 3)).copy()
+    amp = np.broadcast_to([ax, ay], (samples, n, 2))
+    pos, _ = evaluate_targets(base, amp, np.ones(samples), np.broadcast_to(phase, (samples, n)),
+                              np.full(samples, rot), th, np.broadcast_to(box_lo, (samples, n, 3)),
+                              np.broadcast_to(box_hi, (samples, n, 3)))
+    if n < 2:
+        return np.inf
+    d = np.linalg.norm(pos[:, :, None] - pos[:, None], axis=-1)
+    d[:, np.arange(n), np.arange(n)] = np.inf
+    return float(d.min())
+
+
+def _sample_figure8(rng, start, max_speed, box_lo, box_hi, speed_range, min_spacing, tries: int = 200) -> TaskParams:
+    """All drones on one figure 8 at one altitude, phase-shifted along the path.
+
+    One layer, so no drone ever flies over another (Crazyflie downwash). The
+    loop size, orientation and centre are re-sampled until every pair of
+    targets stays at least `min_spacing` apart over a full lap; if that is
+    impossible (e.g. many drones, or region-limited drones), the most spread
+    out candidate found is used.
+
+    Slots on the loop are then assigned to drones by distance from their start
+    positions (Hungarian), so join paths do not cross.
+    """
+    n = len(start)
     lo, hi = ARENA_LO + TARGET_MARGIN, ARENA_HI - TARGET_MARGIN
-    for _ in range(100):
-        ax, ay = rng.uniform(0.35, 0.8), rng.uniform(0.3, 0.85)
+    # With an even count, drones k and k + n/2 are half a lap apart and would hit
+    # the crossing point together, so spread the phases over n + 1 slots instead.
+    slots = n if n % 2 else n + 1
+    phase = 2 * np.pi * np.arange(n) / slots
+    # Altitude inside every drone's height band when the fleet allows it.
+    z_lo = max(lo[2], float(box_lo[:, 2].max()) + TARGET_MARGIN)
+    z_hi = min(hi[2], float(box_hi[:, 2].min()) - TARGET_MARGIN)
+    if z_lo > z_hi:
+        z_lo, z_hi = lo[2] + 0.15, hi[2] - 0.15
+    th = np.linspace(0, 2 * np.pi, 64)
+
+    best, best_d = None, -np.inf
+    for _ in range(tries):
+        ax, ay = rng.uniform(0.35, 0.9), rng.uniform(0.3, 1.05)
         rot = rng.uniform(-0.35, 0.35) + (np.pi / 2 if rng.random() < 0.3 else 0.0)
-        th = np.linspace(0, 2 * np.pi, 64)
         c, s = np.cos(rot), np.sin(rot)
         x = c * ax * np.sin(th) - s * ay * np.sin(2 * th)
         y = s * ax * np.sin(th) + c * ay * np.sin(2 * th)
         room_lo = lo[:2] - [x.min(), y.min()]
         room_hi = hi[:2] - [x.max(), y.max()]
-        if np.all(room_lo <= room_hi):
+        if np.any(room_lo > room_hi):
+            continue
+        center = rng.uniform(room_lo, room_hi)
+        z = np.full(n, rng.uniform(z_lo, z_hi))
+        d = figure8_min_spacing(center, ax, ay, rot, phase, z, box_lo, box_hi)
+        if d > best_d:
+            best, best_d = (center, ax, ay, rot, z), d
+        if d >= min_spacing:
             break
-    center = rng.uniform(room_lo, room_hi)
+    center, ax, ay, rot, z = best
     # Path speed: a task parameter. Capped by the slowest drone so the formation
     # stays phase-locked (parameter optimisation will own this choice later).
     v_des = min(rng.uniform(*speed_range), 0.8 * float(np.min(max_speed)))
     omega = v_des / np.sqrt(ax**2 + 4 * ay**2)
-    phase = 2 * np.pi * np.arange(n) / n
-    # Two altitude layers so drones half a lap apart never meet at the crossing.
-    z_lo, z_hi = lo[2] + 0.15, hi[2] - 0.15
-    z = np.where(np.arange(n) % 2 == 0, z_lo, z_hi)
     base = np.column_stack([np.tile(center, (n, 1)), z])
     amp = np.tile([ax, ay], (n, 1))
-    return TaskParams("figure8", "figure8", base, amp, float(omega), phase, float(rot))
+    # Where each slot is at t = 0, then the same assignment as for formations.
+    slot_pos, _ = evaluate_targets(base, amp, 0.0, phase, np.float64(rot), 0.0,
+                                   np.tile(ARENA_LO, (n, 1)), np.tile(ARENA_HI, (n, 1)))
+    d = np.linalg.norm(start[:, None] - slot_pos[None], axis=-1)
+    outside = np.any((slot_pos[None] < box_lo[:, None]) | (slot_pos[None] > box_hi[:, None]), axis=-1)
+    _, col = linear_sum_assignment(d + 10.0 * outside)
+    return TaskParams("figure8", "figure8", base, amp, float(omega), phase[col], float(rot))
 
 
 def _norm(vals):
