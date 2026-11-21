@@ -1,8 +1,6 @@
 # MAESTRO
 Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Give a heterogeneous drone fleet a task in plain language, and MAESTRO picks a learned policy, tunes it to each robot's capabilities, and flies it.
 
-The full project plan and task list is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
-
 ## Setup (Windows, PowerShell)
 
 Everything goes into a project-local virtual environment, so the system Python is never touched.

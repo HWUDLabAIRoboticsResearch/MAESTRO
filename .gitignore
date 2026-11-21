@@ -228,3 +228,6 @@ experiments/runs/*
 !experiments/runs/.gitkeep
 policies/checkpoints/*
 !policies/checkpoints/.gitkeep
+
+# Internal project plan, kept local
+INSTRUCTIONS.md
