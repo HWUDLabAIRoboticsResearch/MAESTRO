@@ -1,0 +1,13 @@
+# Mock fleet: height_limited_10. URIs follow the lab Crazyflie numbering; edit to match the radios.
+name: height_limited_10
+drones:
+  - {id: cf01, uri: "radio://0/80/2M/E7E7E7E701", profile: low_ceiling}
+  - {id: cf02, uri: "radio://0/80/2M/E7E7E7E702", profile: low_ceiling}
+  - {id: cf03, uri: "radio://0/80/2M/E7E7E7E703", profile: standard}
+  - {id: cf04, uri: "radio://0/80/2M/E7E7E7E704", profile: standard}
+  - {id: cf05, uri: "radio://0/80/2M/E7E7E7E705", profile: standard}
+  - {id: cf06, uri: "radio://0/80/2M/E7E7E7E706", profile: standard}
+  - {id: cf07, uri: "radio://0/80/2M/E7E7E7E707", profile: standard}
+  - {id: cf08, uri: "radio://0/80/2M/E7E7E7E708", profile: standard}
+  - {id: cf09, uri: "radio://0/80/2M/E7E7E7E709", profile: standard}
+  - {id: cf10, uri: "radio://0/80/2M/E7E7E7E70A", profile: standard}

@@ -1,0 +1,45 @@
+# Robot capability profiles (affordances). Values are hard limits that the
+# safety filter enforces in simulation AND on hardware, and that the policy
+# observes, so one shared policy can serve a heterogeneous fleet.
+#
+# region: [x_min, x_max, y_min, y_max] in metres, or null for the whole arena.
+# equipment: capability flags used by allocation (e.g. inspection_sensor).
+standard:
+  max_speed: 1.0        # m/s
+  z_min: 0.30           # m
+  z_max: 1.15           # m
+  region: null
+  endurance_s: 300
+  equipment: [inspection_sensor]
+
+slow:
+  max_speed: 0.4
+  z_min: 0.30
+  z_max: 1.15
+  region: null
+  endurance_s: 300
+  equipment: [inspection_sensor]
+
+low_ceiling:            # can only fly low, e.g. the "under the desk" drone
+  max_speed: 1.0
+  z_min: 0.30
+  z_max: 0.60
+  region: null
+  endurance_s: 300
+  equipment: [inspection_sensor]
+
+no_sensor:
+  max_speed: 1.0
+  z_min: 0.30
+  z_max: 1.15
+  region: null
+  endurance_s: 300
+  equipment: []
+
+left_half:              # restricted to one side of the arena
+  max_speed: 1.0
+  z_min: 0.30
+  z_max: 1.15
+  region: [-1.05, 0.0, -1.20, 1.20]
+  endurance_s: 300
+  equipment: [inspection_sensor]
