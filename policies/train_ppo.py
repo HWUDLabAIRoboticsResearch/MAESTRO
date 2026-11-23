@@ -29,7 +29,9 @@ from stable_baselines3.common.utils import set_random_seed
 
 from envs.swarm_core import merge_env_config
 from envs.swarm_vec_env import SwarmVecEnv
-from policies.callbacks import EvalTrajectoryCallback, SwarmMetricsCallback, write_status
+from policies.callbacks import (
+    CurriculumCallback, EvalTrajectoryCallback, SwarmMetricsCallback, write_status,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS_DIR = ROOT / "experiments" / "runs"
@@ -82,6 +84,7 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
     ev = cfg.get("eval") or {}
     callbacks = CallbackList([
         SwarmMetricsCallback(run_dir, total),
+        CurriculumCallback(total),
         EvalTrajectoryCallback(run_dir, cfg["env"], ev.get("every_rollouts", 10),
                                ev.get("fleets", ["homogeneous_10"]),
                                ev.get("tasks", ["formation", "figure8", "swap"]), ev.get("episodes", 2)),

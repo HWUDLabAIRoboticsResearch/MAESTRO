@@ -18,7 +18,8 @@ from envs.swarm_env import SwarmEnv, rollout
 from robots.capabilities import fleet_constraints
 
 SWARM_KEYS = ("episode_return", "track_err", "tail_err", "final_err", "success", "safe_success",
-              "drone_success", "collisions", "near_misses", "boundary_violation")
+              "drone_success", "collisions", "near_misses", "boundary_violation",
+              "filter_intervention", "downwash_exposure", "min_separation")
 
 
 def write_status(run_dir: Path, **fields):
@@ -65,7 +66,7 @@ class SwarmMetricsCallback(BaseCallback):
             for b in self.buf:
                 by_kind[b["kind"]].append(b)
             for kind, items in by_kind.items():
-                for k in ("success", "safe_success", "track_err", "collisions"):
+                for k in ("success", "safe_success", "track_err", "collisions", "filter_intervention"):
                     self.logger.record(f"swarm_{kind}/{k}", float(np.mean([b[k] for b in items])))
             self.logger.record("swarm/world_episodes", self.episodes)
             self.buf.clear()
@@ -79,6 +80,24 @@ class SwarmMetricsCallback(BaseCallback):
         write_status(self.run_dir, state="running", timesteps=int(self.num_timesteps),
                      fps=round(fps), elapsed_s=round(elapsed, 1),
                      eta_s=round((self.total - self.num_timesteps) / max(fps, 1e-6), 1))
+
+
+class CurriculumCallback(BaseCallback):
+    """Updates the env's curriculum schedules (env.curriculum) from training progress."""
+
+    def __init__(self, total_timesteps: int):
+        super().__init__()
+        self.total = total_timesteps
+
+    def _on_step(self) -> bool:
+        return True
+
+    def _on_rollout_start(self):
+        core = self.training_env.core
+        for key, val in core.set_curriculum(self.num_timesteps / self.total).items():
+            if isinstance(val, (int, float)):
+                self.logger.record(f"curriculum/{key}", float(val))
+        self.logger.record("curriculum/replay_buffer", len(core.replay_buf))
 
 
 class EvalTrajectoryCallback(BaseCallback):
