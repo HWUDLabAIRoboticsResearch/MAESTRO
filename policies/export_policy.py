@@ -61,6 +61,9 @@ def main():
         "action": "normalised velocity in the unit ball, scaled by each drone's max_speed",
         "control_rate_hz": 1.0 / cfg["env"]["dt"], "k_neighbours": cfg["env"]["k_neighbours"],
         "observation_builder": "envs/swarm_core.py SwarmCore.observe",
+        # The hardware runner must apply the same filter the policy was trained with:
+        # VelocityController(..., collision=collision_filter).
+        "collision_filter": cfg["env"].get("collision_filter", {"enabled": False}),
     }, indent=2))
     print(f"exported to {out_dir} (max |actor - sb3| = {err:.2e})")
 
