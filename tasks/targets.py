@@ -171,6 +171,7 @@ def sample_task(
     fig8_speed: tuple[float, float] = (0.15, 0.6),
     fig8_spacing: float = 0.30,
     swap_probs: dict[str, float] | None = None,
+    swap_active: int | None = None,
 ) -> TaskParams:
     n = len(start)
     kinds = list(task_probs)
@@ -188,7 +189,7 @@ def sample_task(
         swap_probs = swap_probs or {v: 1.0 for v in SWAP_VARIANTS}
         variants = list(swap_probs)
         variant = variants[rng.choice(len(variants), p=_norm(swap_probs.values()))]
-        return _sample_swap(rng, n, variant, box_lo, box_hi, min_spacing)
+        return _sample_swap(rng, n, variant, box_lo, box_hi, min_spacing, swap_active)
     raise ValueError(f"unknown task kind {kind}")
 
 
@@ -258,7 +259,9 @@ def _swap_layout(rng, n: int, variant: str, spacing: float) -> tuple[np.ndarray,
     raise RuntimeError(f"could not place swap layout {variant} for {n} drones")
 
 
-def _sample_swap(rng, n, variant, box_lo, box_hi, spacing) -> TaskParams:
+def _sample_swap(rng, n, variant, box_lo, box_hi, spacing, n_active: int | None = None) -> TaskParams:
+    """Swap layout for n drones. With n_active < n, only that many drones move to
+    their swap goal and the rest hold their start position (curriculum stage)."""
     start2, goal2 = _swap_layout(rng, n, variant, spacing)
     z = rng.uniform(*_common_z_range(box_lo, box_hi))
     start = np.column_stack([start2, np.full(n, z)])
@@ -270,6 +273,10 @@ def _sample_swap(rng, n, variant, box_lo, box_hi, spacing) -> TaskParams:
     _, col = linear_sum_assignment(out_s.astype(float) + out_g + 1e-3 * rng.random((n, n)))
     start, goal = start[col], goal[col]
     start = np.clip(start, box_lo + TARGET_MARGIN, box_hi - TARGET_MARGIN)
+    if n_active is not None and n_active < n:
+        hold = rng.permutation(n)[: n - max(int(n_active), 0)]
+        goal = goal.copy()
+        goal[hold] = start[hold]
     return TaskParams("swap", variant, goal, np.zeros((n, 2)), 0.0, np.zeros(n), 0.0, start=start)
 
 

@@ -51,7 +51,8 @@ class SwarmVecEnv(VecEnv):
                     "episode": {"r": float(wi["return_per_drone"][i]), "l": wi["length"],
                                 "t": round(time.time() - self._t0, 6)},
                 }
-            if not wi["partial"]:
+            # Replayed (collision) episodes are harder than average; keep them out of the curves.
+            if not wi["partial"] and not wi["replayed"]:
                 infos[m * N]["swarm"] = {k: v for k, v in wi.items() if k != "return_per_drone"}
         dones = np.repeat(done, N)
         return obs.reshape(self.num_envs, -1), rew.reshape(-1).astype(np.float32), dones, infos
