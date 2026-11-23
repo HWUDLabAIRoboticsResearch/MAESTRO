@@ -261,18 +261,31 @@ def _swap_layout(rng, n: int, variant: str, spacing: float) -> tuple[np.ndarray,
 
 def _sample_swap(rng, n, variant, box_lo, box_hi, spacing, n_active: int | None = None) -> TaskParams:
     """Swap layout for n drones. With n_active < n, only that many drones move to
-    their swap goal and the rest hold their start position (curriculum stage)."""
-    start2, goal2 = _swap_layout(rng, n, variant, spacing)
-    z = rng.uniform(*_common_z_range(box_lo, box_hi))
-    start = np.column_stack([start2, np.full(n, z)])
-    goal = np.column_stack([goal2, np.full(n, z)])
-    # Capability-aware allocation: drone i takes start/goal slot k only if both
-    # are inside its allowed box (penalised otherwise), via Hungarian assignment.
-    out_s = np.any((start[None] < box_lo[:, None]) | (start[None] > box_hi[:, None]), axis=-1)
-    out_g = np.any((goal[None] < box_lo[:, None]) | (goal[None] > box_hi[:, None]), axis=-1)
-    _, col = linear_sum_assignment(out_s.astype(float) + out_g + 1e-3 * rng.random((n, n)))
-    start, goal = start[col], goal[col]
-    start = np.clip(start, box_lo + TARGET_MARGIN, box_hi - TARGET_MARGIN)
+    their swap goal and the rest hold their start position (curriculum stage).
+
+    A drone whose box excludes its slot is clamped into its box, which can put it
+    on top of another drone. Layouts where clamped starts or goals end up closer
+    than 0.8 * spacing are rejected and resampled (the best one is kept if none pass).
+    """
+    lo, hi = box_lo + TARGET_MARGIN, box_hi - TARGET_MARGIN
+    best, best_sep = None, -1.0
+    for _ in range(50):
+        start2, goal2 = _swap_layout(rng, n, variant, spacing)
+        z = rng.uniform(*_common_z_range(box_lo, box_hi))
+        start = np.column_stack([start2, np.full(n, z)])
+        goal = np.column_stack([goal2, np.full(n, z)])
+        # Capability-aware allocation: drone i takes start/goal slot k only if both
+        # are inside its allowed box (penalised otherwise), via Hungarian assignment.
+        out_s = np.any((start[None] < box_lo[:, None]) | (start[None] > box_hi[:, None]), axis=-1)
+        out_g = np.any((goal[None] < box_lo[:, None]) | (goal[None] > box_hi[:, None]), axis=-1)
+        _, col = linear_sum_assignment(out_s.astype(float) + out_g + 1e-3 * rng.random((n, n)))
+        start, goal = np.clip(start[col], lo, hi), goal[col]
+        sep = min(_min_spacing(start), _min_spacing(np.clip(goal, lo, hi)))
+        if sep > best_sep:
+            best, best_sep = (start, goal), sep
+        if sep >= 0.8 * spacing:
+            break
+    start, goal = best
     if n_active is not None and n_active < n:
         hold = rng.permutation(n)[: n - max(int(n_active), 0)]
         goal = goal.copy()
