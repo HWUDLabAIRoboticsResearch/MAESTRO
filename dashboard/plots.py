@@ -50,7 +50,11 @@ METRIC_GROUPS: dict[str, list[tuple[str, str, str]]] = {
     "Safety": [
         ("swarm/collisions", "Collisions per episode (< 0.15 m)", "events"),
         ("swarm/near_misses", "Near misses per episode (< 0.20 m)", "events"),
-        ("swarm/boundary_violation", "Safety-filter intervention", "m/s·s per episode"),
+        ("swarm/boundary_violation", "Box safety-filter intervention", "m/s·s per episode"),
+        ("swarm/min_separation", "Closest approach between drones", "m"),
+        ("swarm/filter_intervention", "Collision-filter intervention", "m/s per drone-step"),
+        ("swarm_swap/filter_intervention", "Collision-filter intervention: swap", "m/s per drone-step"),
+        ("swarm/downwash_exposure", "Time in another drone's downwash", "fraction of drone-steps"),
         ("swarm_formation/collisions", "Collisions: formation", "events"),
         ("swarm_figure8/collisions", "Collisions: figure 8", "events"),
         ("swarm_swap/collisions", "Collisions: swap", "events"),
@@ -61,6 +65,12 @@ METRIC_GROUPS: dict[str, list[tuple[str, str, str]]] = {
         ("eval/success", "Eval success rate (ignoring collisions)", "fraction of episodes"),
         ("eval/track_err", "Eval distance to target", "m"),
         ("eval/collisions", "Eval collisions per episode", "events"),
+        ("eval/min_separation", "Eval closest approach", "m"),
+        ("eval/filter_intervention", "Eval collision-filter intervention", "m/s per drone-step"),
+    ],
+    "Curriculum": [
+        ("curriculum/swap_active", "Drones that swap per swap task", "drones"),
+        ("curriculum/replay_buffer", "Stored collision episodes for replay", "episodes"),
     ],
     "Optimisation": [
         ("train/value_loss", "Value loss", "loss"),
