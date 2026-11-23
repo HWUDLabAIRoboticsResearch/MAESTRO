@@ -18,10 +18,18 @@ Always call `.\.venv\Scripts\python.exe` (or activate with `.\.venv\Scripts\Acti
 ```powershell
 # ~25 s pipeline check
 .\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_quick.yaml
-# full run: 30M agent-steps per seed, seeds 0 1 2 (~20 min per seed on CPU)
+# full run with the collision filter, downwash, replay and curriculum (~35 min per seed on CPU)
+.\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_swarm_safe.yaml
+# the earlier setup without the collision filter (~20 min per seed)
 .\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_swarm.yaml
 # one seed, custom length
-.\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_swarm.yaml --seed 4 --total-timesteps 10000000
+.\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_swarm_safe.yaml --seed 4 --total-timesteps 10000000
+```
+
+Compare trained runs with the greedy baseline on the same episodes (every fleet, formation, figure 8 and each swap variant), with and without the collision filter:
+
+```powershell
+.\.venv\Scripts\python.exe -m policies.benchmark (Get-Item experiments/runs/*_ppo_swarm_safe_s*) --filter both --out experiments/benchmark.csv
 ```
 
 Each seed writes `experiments/runs/<date>_<time>_<name>_s<seed>/`:
@@ -63,17 +71,51 @@ This writes `policies/checkpoints/<run>/actor.pt` (a TorchScript actor checked a
 
 - **One shared, decentralised policy.** Every drone runs the same actor on a local observation: its own pose and velocity, its target, its own constraints, and its 4 nearest neighbours. The same checkpoint works for any fleet size, and also for a drone dropping out.
 - **High-level actions.** The policy outputs a velocity setpoint at 10 Hz. The Crazyflie onboard controller handles attitude and motors, and the sim models it as a first-order velocity lag with randomised time constant (to be fitted to flight logs).
-- **One safety layer for sim and hardware.** `controllers/velocity_controller.py` scales actions by each drone's speed cap and clips them so the drone stays inside its allowed box (Lighthouse arena, height band, region). The same code will run in the hardware adapter.
+- **One safety layer for sim and hardware.** `controllers/velocity_controller.py` scales actions by each drone's speed cap and clips them so the drone stays inside its allowed box (Lighthouse arena, height band, region). It then runs the pairwise collision filter described below. The hardware adapter will use the same `VelocityController`, with the `collision_filter` settings that `export_policy` writes into `spec.json`.
 - **Constraints come from YAML.** Profiles live in `robots/profiles.yaml`, and mock fleets with radio URIs in `robots/fleets/`. Training randomises constraints, so one policy serves every mock fleet.
+
+## Collision avoidance
+
+A learned policy alone only makes collisions unlikely. MAESTRO layers a hard safety filter on top of the policy and trains the policy so that the filter rarely has to step in.
+
+| Part | Where | What it does | Taken from |
+| --- | --- | --- | --- |
+| Shared decentralised PPO policy | `envs/swarm_vec_env.py`, `policies/train_ppo.py` | One policy for every drone, trained on all drones' experience at once and run on each drone's local observation (own state, target, k nearest neighbours). | Centralised learning, decentralised execution with PPO from Long et al. [1]; nearest-neighbour observations for quadrotor swarms as in Batra et al. [3] |
+| Collision and proximity penalties | `envs/swarm_core.py` (`DEFAULT_REWARD`) | Per-step penalty while two drones are closer than 0.15 m, plus a penalty that ramps up inside 0.35 m. | Reward shaping used throughout [1, 3, 4]; our weights |
+| Pairwise CBF filter | `controllers/velocity_controller.py` (`collision_filter`) | For each pair, h = &#124;E(p<sub>i</sub> − p<sub>j</sub>)&#124;² − d<sub>safe</sub>² must satisfy ḣ ≥ −γh. Each drone takes half of each pair constraint, so it only needs its own velocity and relative positions. Each command is projected onto these constraints, the speed cap and the box. | Control barrier functions [5]; the even split between the two drones of a pair, from Wang, Ames & Egerstedt [6]; Dykstra's projection algorithm [8] for the per-drone QP |
+| Downwash-aware safety region | `collision_filter(z_scale=...)`, `env.downwash` | The safe region is an ellipsoid stretched 2× in z (0.25 m apart horizontally, 0.5 m vertically). The simulator pushes down and shakes a drone flying under another. | z-elongated ellipsoids for Crazyflie downwash from the Crazyswarm work [7]; the downwash force model is our own, uncalibrated approximation |
+| Velocity-lag look-ahead and "keep right" sidestep | `collision_filter(lookahead=..., deadlock_bias=...)` | Constraints use positions predicted 0.25 s ahead, which covers the onboard velocity lag. A small sidestep breaks symmetric head-on deadlocks. | Our own heuristics. Deadlocks in symmetric scenarios are a known weakness of CBF filters [6] |
+| Filter in the training loop | `env.collision_filter.enabled`, `reward.intervention` | PPO trains with the filter on and is penalised by how much the filter changed its command, so it learns paths that do not rely on the filter. | Training with a safety filter in the loop, which [9] report speeds up convergence; see also [10] |
+| Swap curriculum | `env.swap_active`, `env.curriculum` | Swap tasks start with 4 drones moving (the rest hold position) and grow to all 10 by 40% of training. | Curriculum over scenario difficulty [1, 4]; scheduling a curriculum for safety [10] |
+| Hard-episode replay | `env.replay` | 20% of training episodes restart from the initial state of an earlier failed episode (a collision or targets not reached). | Adapted from the collision-episode replay of Huang et al. [4]. They replay clipped segments of collision episodes; we replay from the start, and also count missed targets as failures |
+
+Things these sources use that MAESTRO does not have yet:
+- an attention encoder over neighbours instead of a fixed k nearest [4, 11];
+- a fallback controller that takes over in risky situations on hardware [2].
+
+### References
+
+1. P. Long, T. Fan, X. Liao, W. Liu, H. Zhang, J. Pan. *Towards Optimally Decentralized Multi-Robot Collision Avoidance via Deep Reinforcement Learning.* ICRA 2018. [arXiv:1709.10082](https://arxiv.org/abs/1709.10082)
+2. T. Fan, P. Long, W. Liu, J. Pan. *Fully Distributed Multi-Robot Collision Avoidance via Deep Reinforcement Learning for Safe and Efficient Navigation in Complex Scenarios.* [arXiv:1808.03841](https://arxiv.org/abs/1808.03841)
+3. S. Batra, Z. Huang, A. Petrenko, T. Kumar, A. Molchanov, G. S. Sukhatme. *Decentralized Control of Quadrotor Swarms with End-to-end Deep Reinforcement Learning.* CoRL 2021. [arXiv:2109.07735](https://arxiv.org/abs/2109.07735)
+4. Z. Huang, Z. Yang, R. Krupani, B. Şenbaşlar, S. Batra, G. S. Sukhatme. *Collision Avoidance and Navigation for a Quadrotor Swarm Using End-to-end Deep Reinforcement Learning.* [arXiv:2309.13285](https://arxiv.org/abs/2309.13285)
+5. A. D. Ames, S. Coogan, M. Egerstedt, G. Notomista, K. Sreenath, P. Tabuada. *Control Barrier Functions: Theory and Applications.* ECC 2019. [arXiv:1903.11199](https://arxiv.org/abs/1903.11199)
+6. L. Wang, A. D. Ames, M. Egerstedt. *Safety Barrier Certificates for Collisions in Multirobot Systems.* IEEE Transactions on Robotics, 2017.
+7. J. A. Preiss, W. Hönig, G. S. Sukhatme, N. Ayanian. *Crazyswarm: A Large Nano-Quadcopter Swarm.* ICRA 2017. Also W. Hönig, J. A. Preiss, T. K. S. Kumar, G. S. Sukhatme, N. Ayanian. *Trajectory Planning for Quadrotor Swarms.* IEEE Transactions on Robotics, 2018.
+8. J. P. Boyle, R. L. Dykstra. *A Method for Finding Projections onto the Intersection of Convex Sets in Hilbert Spaces.* Lecture Notes in Statistics 37, 1986.
+9. *Safe Multi-Agent Reinforcement Learning* (formation control with an MPC safety filter in training). [arXiv:2312.12861](https://arxiv.org/abs/2312.12861)
+10. *Resolving Conflicting Constraints in Multi-Agent Reinforcement Learning with Layered Safety.* [arXiv:2505.02293](https://arxiv.org/abs/2505.02293)
+11. *AttentionSwarm* (multi-agent PPO with a CBF attention network, Crazyflie 2.1). [arXiv:2503.07376](https://arxiv.org/abs/2503.07376)
+12. J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. *Proximal Policy Optimization Algorithms.* [arXiv:1707.06347](https://arxiv.org/abs/1707.06347); A. Raffin et al. *Stable-Baselines3: Reliable Reinforcement Learning Implementations.* JMLR 2021.
 
 ## Layout
 
 ```
 envs/          point-mass swarm simulator (batched), SB3 adapter, single-world env
-tasks/         task targets: formations (circle, line, grid, triangle, scatter) and figure 8
+tasks/         task targets: formations (circle, line, grid, triangle, scatter), figure 8, swaps
 robots/        capability profiles, mock fleets, constraint sampling
-policies/      PPO training, callbacks, policy export
-controllers/   action -> velocity / position setpoint, safety filter (shared with hardware)
+policies/      PPO training, callbacks, benchmark, policy export
+controllers/   action -> velocity / position setpoint, box and collision filters (shared with hardware)
 dashboard/     Streamlit training dashboard
 experiments/   configs and runs
 allocation/ orchestrator/ hardware/ docs/   (next workstreams)
