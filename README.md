@@ -18,7 +18,7 @@ Always call `.\.venv\Scripts\python.exe` (or activate with `.\.venv\Scripts\Acti
 ```powershell
 # ~25 s pipeline check
 .\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_quick.yaml
-# full run with the collision filter, downwash, replay and curriculum (~35 min per seed on CPU)
+# full run with the collision filter, downwash, replay and curriculum (~75 min per seed on CPU)
 .\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_swarm_safe.yaml
 # the earlier setup without the collision filter (~20 min per seed)
 .\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_swarm.yaml
