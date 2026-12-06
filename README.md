@@ -6,6 +6,7 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 Everything goes into a project-local virtual environment, so the system Python is never touched.
 
 ```powershell
+git submodule update --init   # R2PO, under controllers/r2po/R2PO
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -44,6 +45,26 @@ Each seed writes `experiments/runs/<date>_<time>_<name>_s<seed>/`:
 | `figures/` | figures saved from the dashboard |
 
 To stop a run cleanly (it saves the model first), use **Stop and save** in the dashboard, or create an empty file called `STOP` in the run folder.
+
+## Train with R2PO instead of PPO
+
+[R2PO](https://github.com/HWUDLabAIRoboticsResearch/R2PO) (Reflective Prompted Policy Optimization [13]) replaces gradient updates with an LLM: a search LLM proposes the parameters of a linear policy from the history of tried parameters and their rewards, the swarm flies them, and a critic LLM reads the outcome and one representative rollout and revises them; the better of the two is kept. It is included as a git submodule in `controllers/r2po/R2PO` and used unchanged; `controllers/r2po/` adapts it to the swarm.
+
+- One linear policy is shared by every drone, on a 12-number subset of the PPO observation (target offset, own velocity, target velocity, nearest-neighbour offset), so the LLM optimises 39 parameters. `r2po.features: full` uses all 50 observation values (153 parameters).
+- Commands go through the same speed caps, box limits and collision filter as PPO.
+- Every evaluation uses the same `eval_episodes` scenarios, so two parameter sets are compared on identical episodes; the benchmark then tests unseen episodes.
+
+Pick the swap in the config with `algo: r2po` (see `experiments/configs/r2po_swarm.yaml`) and set the LLM with `r2po.llm_model_name`. Put its key in `.env` (copy `.env.example`); training stops straight away if the key or server is missing.
+
+```powershell
+# same training command as PPO; the config's algo decides
+.\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/r2po_swarm.yaml
+# choose the LLM and length, or test the pipeline offline with random proposals
+.\.venv\Scripts\python.exe -m controllers.r2po.train --config experiments/configs/r2po_swarm.yaml --seed 0 --iterations 60 --llm claude-sonnet-5-5
+.\.venv\Scripts\python.exe -m controllers.r2po.train --config experiments/configs/r2po_swarm.yaml --seed 0 --iterations 3 --llm mock
+```
+
+R2PO runs write the same `config.yaml`, `status.json` and `progress.csv` as PPO runs (with an extra **R2PO** tab in the dashboard), save `best_model.json`, `latest_model.json` and `model_final.json`, and keep every prompt and LLM answer under `r2po/iteration_*/`. The benchmark, 3D viewer, dashboard and `export_policy` accept PPO and R2PO runs alike.
 
 ## Dashboard
 
@@ -122,6 +143,7 @@ Things these sources use that MAESTRO does not have yet:
 10. *Resolving Conflicting Constraints in Multi-Agent Reinforcement Learning with Layered Safety.* [arXiv:2505.02293](https://arxiv.org/abs/2505.02293)
 11. *AttentionSwarm* (multi-agent PPO with a CBF attention network, Crazyflie 2.1). [arXiv:2503.07376](https://arxiv.org/abs/2503.07376)
 12. J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. *Proximal Policy Optimization Algorithms.* [arXiv:1707.06347](https://arxiv.org/abs/1707.06347); A. Raffin et al. *Stable-Baselines3: Reliable Reinforcement Learning Implementations.* JMLR 2021.
+13. R. Abu Hara, V. Murarri, C. Zito. *Reflective Prompted Policy Optimization: Trajectory-Grounded Revision and Salience Bias.* 2026. [arXiv:2605.08315](https://arxiv.org/abs/2605.08315)
 
 ## Layout
 
@@ -129,8 +151,8 @@ Things these sources use that MAESTRO does not have yet:
 envs/          point-mass swarm simulator (batched), SB3 adapter, single-world env, PyBullet backend and 3D viewer
 tasks/         task targets: formations (circle, line, grid, triangle, scatter), figure 8, swaps
 robots/        capability profiles, mock fleets, constraint sampling
-policies/      PPO training, callbacks, benchmark, policy export
-controllers/   action -> velocity / position setpoint, box and collision filters (shared with hardware)
+policies/      PPO training, callbacks, benchmark, policy loading and export
+controllers/   action -> velocity setpoint, box and collision filters (shared with hardware); r2po/ R2PO trainer and linear policy
 dashboard/     Streamlit training dashboard
 experiments/   configs and runs
 allocation/ orchestrator/ hardware/ docs/   (next workstreams)
