@@ -1,12 +1,4 @@
-"""Train a shared PPO policy for the heterogeneous swarm.
-
-    python -m policies.train_ppo --config experiments/configs/ppo_swarm.yaml
-    python -m policies.train_ppo --config experiments/configs/ppo_quick.yaml --seed 3
-
-Each seed gets its own run folder experiments/runs/<date>_<time>_<name>_s<seed>/
-containing the resolved config, progress.csv (all metrics), TensorBoard events,
-eval trajectories, checkpoints, status.json and the final/best models.
-"""
+"""Trains the shared swarm policy with PPO from a YAML config."""
 from __future__ import annotations
 
 import argparse
@@ -30,7 +22,7 @@ from stable_baselines3.common.utils import set_random_seed
 from envs.swarm_core import merge_env_config
 from envs.swarm_vec_env import SwarmVecEnv
 from policies.callbacks import (
-    CurriculumCallback, EvalTrajectoryCallback, SwarmMetricsCallback, write_status,
+    CurriculumCallback, LatestModelCallback, EvalTrajectoryCallback, SwarmMetricsCallback, write_status,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,6 +77,7 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
     callbacks = CallbackList([
         SwarmMetricsCallback(run_dir, total),
         CurriculumCallback(total),
+        LatestModelCallback(run_dir, cfg.get("latest_every_rollouts", 5)),
         EvalTrajectoryCallback(run_dir, cfg["env"], ev.get("every_rollouts", 10),
                                ev.get("fleets", ["homogeneous_10"]),
                                ev.get("tasks", ["formation", "figure8", "swap"]), ev.get("episodes", 2)),

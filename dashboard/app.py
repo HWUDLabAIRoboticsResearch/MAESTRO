@@ -1,11 +1,4 @@
-"""MAESTRO training dashboard.
-
-    .venv\\Scripts\\streamlit run dashboard/app.py
-
-Reads experiments/runs/*, refreshes live while training runs, compares runs and
-seed groups, replays evaluation trajectories, and saves figures (PNG/SVG/PDF)
-into the run folder or as a ZIP download.
-"""
+"""Streamlit training dashboard: live learning curves, per-fleet results, trajectories and figure export."""
 from __future__ import annotations
 
 import io
@@ -49,7 +42,7 @@ def theme() -> str:
 
 
 @st.cache_data(show_spinner=False)
-def cached_progress(path: str, mtime: float) -> pd.DataFrame:  # mtime busts the cache
+def cached_progress(path: str, mtime: float) -> pd.DataFrame:
     return load_progress(Path(path))
 
 
@@ -80,12 +73,8 @@ def fmt_dur(s) -> str:
     return f"{s // 3600}h {s % 3600 // 60:02d}m" if s >= 3600 else f"{s // 60}m {s % 60:02d}s"
 
 
-# ---------------------------------------------------------------------------
-# Sidebar
-# ---------------------------------------------------------------------------
 runs = list_runs()
 by_name = {r.name: r for r in runs}
-# Colour slots follow the entity: oldest run (or group) gets slot 0, so new runs never repaint old ones.
 run_slot = {r.name: i for i, r in enumerate(reversed(runs))}
 group_slot = {}
 for r in reversed(runs):
@@ -111,6 +100,34 @@ with st.sidebar:
             flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
             subprocess.Popen(cmd, cwd=ROOT, stdout=open(log, "w"), stderr=subprocess.STDOUT, creationflags=flags)
             st.success(f"Started. Console log: {log.name}")
+
+    with st.expander("Watch in 3D (PyBullet)"):
+        st.caption("Opens a PyBullet window with 10 Crazyflies flying the policy. While a run is training, "
+                   "'Follow newest checkpoint' reloads the latest checkpoint before every episode.")
+        view_runs = [r.name for r in runs]
+        view_run = st.selectbox("Run", view_runs, format_func=lambda n: short_label(by_name[n]),
+                                key="view_run") if view_runs else None
+        view_model = st.radio("Model", ["follow", "best_model", "model_final"], horizontal=True,
+                              format_func={"follow": "Follow newest checkpoint", "best_model": "Best",
+                                           "model_final": "Final"}.get)
+        view_ctrl = st.radio("Controller", ["ppo", "greedy"], horizontal=True,
+                             format_func={"ppo": "PPO policy", "greedy": "Greedy baseline"}.get)
+        view_tasks = st.multiselect("Tasks", ["formation", "figure8", "rows", "pairs", "shuffle", "antipodal"],
+                                    default=["formation", "figure8", "antipodal"])
+        view_fleet = st.selectbox("Fleet", ["homogeneous_10", "mixed_10"])
+        view_filter = st.radio("Collision filter", ["as-trained", "on", "off"], horizontal=True)
+        view_speed = st.select_slider("Playback speed", [0.5, 1.0, 2.0, 4.0], value=1.0, format_func=lambda s: f"{s:g}x")
+        if st.button("Open 3D viewer", width="stretch", disabled=view_run is None and view_ctrl == "ppo"):
+            cmd = [sys.executable, "-m", "envs.pybullet_view", "--model", view_model, "--controller", view_ctrl,
+                   "--fleet", view_fleet, "--filter", view_filter, "--speed", str(view_speed)]
+            if view_run:
+                cmd += ["--run", str(by_name[view_run].path)]
+            if view_tasks:
+                cmd += ["--tasks", *view_tasks]
+            log = RUNS_DIR / f"_viewer_{datetime.now():%Y-%m-%d_%H%M%S}.log"
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+            subprocess.Popen(cmd, cwd=ROOT, stdout=open(log, "w"), stderr=subprocess.STDOUT, creationflags=flags)
+            st.success("Viewer opening in a separate window (close it to stop).")
 
     if not runs:
         st.info("No runs yet in experiments/runs/.")
@@ -140,10 +157,6 @@ sel_runs = [by_name[n] for n in selected]
 xcol = X_AXES[x_name]
 THEME = theme()
 
-
-# ---------------------------------------------------------------------------
-# Series building
-# ---------------------------------------------------------------------------
 
 def build_series(dfs: dict, key: str) -> list[dict]:
     per_run = []
@@ -200,10 +213,6 @@ def chart_grid(dfs: dict, keys: list[str], tab_key: str):
             st.plotly_chart(fig, width="stretch", key=f"{tab_key}:{key}",
                             config=plotly_config(key.replace("/", "_")), theme=None)
 
-
-# ---------------------------------------------------------------------------
-# Main (re-runs on a timer while live refresh is on)
-# ---------------------------------------------------------------------------
 
 def status_cards():
     per_row = 4
@@ -333,7 +342,6 @@ def export_tab(dfs: dict):
 
 
 def main_body():
-    # Re-read status on every tick so progress bars and states stay current.
     fresh = {r.name: r for r in list_runs()}
     for n in selected:
         if n in fresh:

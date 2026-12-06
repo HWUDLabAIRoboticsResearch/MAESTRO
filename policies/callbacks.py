@@ -1,11 +1,8 @@
-"""Training callbacks: swarm metrics, periodic evaluation with trajectories, run status.
-
-Everything recorded here lands in the run's progress.csv (and TensorBoard),
-which is what the dashboard reads.
-"""
+"""Training callbacks: swarm metrics, curriculum, eval trajectories, status file and live checkpoints."""
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -32,7 +29,6 @@ def write_status(run_dir: Path, **fields):
 
 
 class SwarmMetricsCallback(BaseCallback):
-    """Aggregates per-world episode stats into swarm/* metrics and keeps status.json fresh."""
 
     def __init__(self, run_dir: Path, total_timesteps: int):
         super().__init__()
@@ -51,7 +47,6 @@ class SwarmMetricsCallback(BaseCallback):
         for info in self.locals["infos"]:
             if "swarm" in info:
                 self.buf.append(info["swarm"])
-        # Graceful stop requested from the dashboard (or `type nul > STOP` in the run dir).
         if self.n_calls % 32 == 0 and (self.run_dir / "STOP").exists():
             print("[train] STOP file found, stopping after this step", flush=True)
             return False
@@ -83,7 +78,6 @@ class SwarmMetricsCallback(BaseCallback):
 
 
 class CurriculumCallback(BaseCallback):
-    """Updates the env's curriculum schedules (env.curriculum) from training progress."""
 
     def __init__(self, total_timesteps: int):
         super().__init__()
@@ -100,12 +94,29 @@ class CurriculumCallback(BaseCallback):
         self.logger.record("curriculum/replay_buffer", len(core.replay_buf))
 
 
-class EvalTrajectoryCallback(BaseCallback):
-    """Deterministic evaluation on fixed fleets and tasks, with saved trajectories.
+class LatestModelCallback(BaseCallback):
 
-    Uses fixed seeds so every evaluation sees the same task instances, which
-    makes eval curves comparable across time and across runs.
-    """
+    def __init__(self, run_dir, every_rollouts: int = 5):
+        super().__init__()
+        self.run_dir, self.every, self.n = Path(run_dir), max(1, int(every_rollouts)), 0
+
+    def _on_step(self) -> bool:
+        return True
+
+    def _on_rollout_end(self):
+        self.n += 1
+        if self.n % self.every == 0:
+            tmp = self.run_dir / "latest_model.tmp.zip"
+            self.model.save(tmp)
+            for _ in range(10):
+                try:
+                    os.replace(tmp, self.run_dir / "latest_model.zip")
+                    return
+                except PermissionError:
+                    time.sleep(0.2)
+
+
+class EvalTrajectoryCallback(BaseCallback):
 
     def __init__(self, run_dir: Path, env_cfg: dict, every_rollouts: int, fleets: list[str],
                  tasks: list[str], episodes: int = 2, seed: int = 10_000):
@@ -131,7 +142,7 @@ class EvalTrajectoryCallback(BaseCallback):
 
     def _on_training_end(self):
         self.evaluate()
-        self.logger.dump(self.num_timesteps)  # final eval happens after the last dump
+        self.logger.dump(self.num_timesteps)
 
     def _policy(self, obs):
         return self.model.predict(obs, deterministic=True)[0]
