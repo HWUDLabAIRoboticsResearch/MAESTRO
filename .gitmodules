@@ -1,0 +1,3 @@
+[submodule "controllers/r2po/R2PO"]
+	path = controllers/r2po/R2PO
+	url = https://github.com/HWUDLabAIRoboticsResearch/R2PO.git

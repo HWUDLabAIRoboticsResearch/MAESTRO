@@ -119,8 +119,11 @@ def main():
         cfg.setdefault("ppo", {})["device"] = args.device
     if args.name:
         cfg["name"] = args.name
+    train = train_one
+    if cfg.get("algo", "ppo") == "r2po":
+        from controllers.r2po.train import train_one as train
     for seed in args.seed if args.seed else cfg.get("seeds", [0]):
-        train_one(cfg, seed)
+        train(cfg, seed)
 
 
 if __name__ == "__main__":
