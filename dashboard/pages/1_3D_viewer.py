@@ -19,6 +19,7 @@ from dashboard.data import list_runs, list_trajectories, load_trajectory  # noqa
 from dashboard.plots import trajectory_3d_figure  # noqa: E402
 from envs.swarm_env import SwarmEnv, rollout  # noqa: E402
 from policies.baselines import greedy_tracking  # noqa: E402
+from policies.loader import find_policy_file, load_policy_file  # noqa: E402
 from robots.capabilities import FLEETS_DIR, fleet_constraints  # noqa: E402
 from tasks.targets import SHAPES, SWAP_VARIANTS, TASK_KINDS  # noqa: E402
 
@@ -35,12 +36,11 @@ def theme() -> str:
 
 @st.cache_resource(show_spinner="Loading model…")
 def load_model(path: str, mtime: float):
-    from stable_baselines3 import PPO
-    return PPO.load(path, device="cpu")
+    return load_policy_file(Path(path))
 
 
 def model_files(run_path: Path) -> list[str]:
-    names = [n for n in ("best_model", "model_final") if (run_path / f"{n}.zip").exists()]
+    names = [n for n in ("best_model", "model_final", "latest_model") if find_policy_file(run_path, n)]
     ck = sorted((run_path / "checkpoints").glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
     return names + [f"checkpoints/{p.stem}" for p in ck]
 
@@ -84,9 +84,8 @@ if source == "Run a new episode":
         cf_on = bool((env_cfg.get("collision_filter") or {}).get("enabled"))
         env = SwarmEnv(env_cfg, fleet=fc, seed=int(seed))
         if controller == "Trained policy":
-            mp = run.path / f"{model_name}.zip"
-            model = load_model(str(mp), mp.stat().st_mtime)
-            policy = lambda o: model.predict(o, deterministic=True)[0]  # noqa: E731
+            mp = find_policy_file(run.path, model_name)
+            policy = load_model(str(mp), mp.stat().st_mtime)
             who = model_name
         else:
             policy, who = greedy_tracking, "greedy baseline"

@@ -13,6 +13,7 @@ import yaml
 from envs.arena import ARENA_HI, ARENA_LO
 from envs.pybullet_swarm import PyBulletSwarmEnv
 from policies.baselines import greedy_tracking
+from policies.loader import find_policy_file, load_policy_file
 from robots.capabilities import fleet_constraints
 
 RUNS = Path("experiments/runs")
@@ -28,13 +29,12 @@ def newest_run() -> Path | None:
 
 
 def newest_model(run: Path, which: str) -> Path | None:
-    if which == "follow" and run_state(run) == "finished" and (run / "best_model.zip").exists():
+    if which == "follow" and run_state(run) == "finished" and find_policy_file(run, "best_model"):
         which = "best_model"
     if which != "follow":
-        f = run / f"{which}.zip"
-        return f if f.exists() else None
-    cands = list((run / "checkpoints").glob("*.zip")) + [run / n for n in ("latest_model.zip", "best_model.zip", "model_final.zip")]
-    cands = [c for c in cands if c.exists()]
+        return find_policy_file(run, which)
+    cands = list((run / "checkpoints").glob("*.zip")) + [find_policy_file(run, n) for n in ("latest_model", "best_model", "model_final")]
+    cands = [c for c in cands if c is not None]
     return max(cands, key=lambda c: c.stat().st_mtime) if cands else None
 
 
@@ -49,6 +49,13 @@ def model_steps(run: Path, f: Path) -> str:
         except (OSError, ValueError):
             n = None
     return f"{n / 1e6:.1f}M steps" if n else "?"
+
+
+def run_algo(run: Path) -> str:
+    try:
+        return str(yaml.safe_load((run / "config.yaml").read_text()).get("algo", "ppo")).upper()
+    except (OSError, ValueError):
+        return "PPO"
 
 
 def run_state(run: Path) -> str:
@@ -102,7 +109,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", type=Path, help="run folder (default: the most recently updated run)")
     ap.add_argument("--model", default="follow", help="follow | best_model | model_final")
-    ap.add_argument("--controller", choices=["ppo", "greedy"], default="ppo")
+    ap.add_argument("--controller", choices=["policy", "ppo", "greedy"], default="policy",
+                    help="the run's trained policy (PPO or R2PO) or the greedy baseline; ppo is an alias of policy")
     ap.add_argument("--tasks", nargs="*", default=list(CASES), choices=list(CASES))
     ap.add_argument("--fleet", default="homogeneous_10")
     ap.add_argument("--filter", choices=["as-trained", "on", "off"], default="as-trained")
@@ -114,7 +122,7 @@ def main():
     args = ap.parse_args()
 
     run = args.run or newest_run()
-    if args.controller == "ppo" and run is None:
+    if args.controller != "greedy" and run is None:
         raise SystemExit("no runs found in experiments/runs; pass --run or use --controller greedy")
     env_cfg = yaml.safe_load((run / "config.yaml").read_text())["env"] if run else {}
     cf = dict(env_cfg.get("collision_filter") or {})
@@ -129,17 +137,16 @@ def main():
     scene = Scene(p, client, env.n_drones)
     scene.color_drones(core.aviary.DRONE_IDS)
 
-    from stable_baselines3 import PPO
     model, model_file, model_mtime = None, None, None
     ep = 0
     try:
         while p.isConnected(client):
             who = "greedy (hand-written)"
-            if args.controller == "ppo":
+            if args.controller != "greedy":
                 f = newest_model(run, args.model)
                 if f is not None and (f != model_file or f.stat().st_mtime != model_mtime):
                     try:
-                        model = PPO.load(f, device="cpu")
+                        model = load_policy_file(f)
                         model_file, model_mtime = f, f.stat().st_mtime
                     except Exception as e:
                         print("could not load", f.name, e)
@@ -147,8 +154,8 @@ def main():
                     scene.overlay(f"waiting for a checkpoint in {run.name} ...")
                     time.sleep(3)
                     continue
-                who = f"PPO {run.name[18:]} | {model_file.stem} | {model_steps(run, model_file)} | {run_state(run)}"
-            policy = (lambda o: model.predict(o, deterministic=True)[0]) if args.controller == "ppo" else greedy_tracking
+                who = f"{run_algo(run)} {run.name[18:]} | {model_file.stem} | {model_steps(run, model_file)} | {run_state(run)}"
+            policy = model if args.controller != "greedy" else greedy_tracking
 
             name = args.tasks[ep % len(args.tasks)]
             task, variant = CASES[name]

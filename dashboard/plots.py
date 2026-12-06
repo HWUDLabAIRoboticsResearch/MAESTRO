@@ -65,6 +65,13 @@ METRIC_GROUPS: dict[str, list[tuple[str, str, str]]] = {
         ("curriculum/swap_active", "Drones that swap per swap task", "drones"),
         ("curriculum/replay_buffer", "Stored collision episodes for replay", "episodes"),
     ],
+    "R2PO": [
+        ("r2po/proposal_reward", "Search-LLM proposal reward", "return per drone"),
+        ("r2po/revised_reward", "Critic-LLM revision reward", "return per drone"),
+        ("r2po/best_reward", "Best reward so far", "return per drone"),
+        ("r2po/revision_won", "Revision beat the proposal", "fraction"),
+        ("r2po/llm_seconds", "LLM time per iteration", "s"),
+    ],
     "Optimisation": [
         ("train/value_loss", "Value loss", "loss"),
         ("train/policy_gradient_loss", "Policy-gradient loss", "loss"),

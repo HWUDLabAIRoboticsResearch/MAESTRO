@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
-from stable_baselines3 import PPO
 
 from envs.swarm_env import SwarmEnv, rollout
 from policies.baselines import greedy_tracking
+from policies.loader import load_policy
 from robots.capabilities import fleet_constraints
 from tasks.targets import SWAP_VARIANTS
 
@@ -38,8 +38,7 @@ def main():
 
     ctrls = {"greedy": greedy_tracking}
     for r in args.runs:
-        model = PPO.load(r / f"{args.model}.zip", device="cpu")
-        ctrls[r.name] = (lambda m: lambda o: m.predict(o, deterministic=True)[0])(model)
+        ctrls[r.name] = load_policy(r, args.model)
 
     cases = [(t, v) for t, v in CASES if not args.tasks or (v or t) in args.tasks]
     if args.sim == "pybullet":

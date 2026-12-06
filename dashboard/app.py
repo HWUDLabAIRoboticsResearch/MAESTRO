@@ -82,7 +82,7 @@ for r in reversed(runs):
 
 with st.sidebar:
     st.title("MAESTRO")
-    st.caption("PPO training dashboard")
+    st.caption("PPO and R2PO training dashboard")
 
     with st.expander("Start a training run", expanded=not runs):
         configs = sorted((ROOT / "experiments" / "configs").glob("*.yaml"))
@@ -110,14 +110,14 @@ with st.sidebar:
         view_model = st.radio("Model", ["follow", "best_model", "model_final"], horizontal=True,
                               format_func={"follow": "Follow newest checkpoint", "best_model": "Best",
                                            "model_final": "Final"}.get)
-        view_ctrl = st.radio("Controller", ["ppo", "greedy"], horizontal=True,
-                             format_func={"ppo": "PPO policy", "greedy": "Greedy baseline"}.get)
+        view_ctrl = st.radio("Controller", ["policy", "greedy"], horizontal=True,
+                             format_func={"policy": "Trained policy", "greedy": "Greedy baseline"}.get)
         view_tasks = st.multiselect("Tasks", ["formation", "figure8", "rows", "pairs", "shuffle", "antipodal"],
                                     default=["formation", "figure8", "antipodal"])
         view_fleet = st.selectbox("Fleet", ["homogeneous_10", "mixed_10"])
         view_filter = st.radio("Collision filter", ["as-trained", "on", "off"], horizontal=True)
         view_speed = st.select_slider("Playback speed", [0.5, 1.0, 2.0, 4.0], value=1.0, format_func=lambda s: f"{s:g}x")
-        if st.button("Open 3D viewer", width="stretch", disabled=view_run is None and view_ctrl == "ppo"):
+        if st.button("Open 3D viewer", width="stretch", disabled=view_run is None and view_ctrl == "policy"):
             cmd = [sys.executable, "-m", "envs.pybullet_view", "--model", view_model, "--controller", view_ctrl,
                    "--fleet", view_fleet, "--filter", view_filter, "--speed", str(view_speed)]
             if view_run:
