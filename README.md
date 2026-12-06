@@ -59,6 +59,21 @@ Opens at http://localhost:8501. It refreshes live while runs are training and ha
 - **Export**: save the chosen charts as PNG, SVG or PDF (plus the trajectory figures and a metrics CSV) into the run's `figures/` folder, and download them as a ZIP. The camera icon on any chart also saves that chart as a PNG.
 - The sidebar can also start new training runs.
 
+## Watch the drones in 3D (PyBullet)
+
+`envs/pybullet_swarm.py` runs the same tasks in [gym-pybullet-drones](https://github.com/utiasDSL/gym-pybullet-drones) (Panerati et al., IROS 2021): a Crazyflie 2.x rigid-body model whose motor RPMs come from the DSL cascaded PID controller tracking the policy's velocity setpoints. Observations, filters, rewards and metrics are shared with the point-mass simulator, so only the dynamics change.
+
+```powershell
+# open the 3D window on the newest run; while it is training, the newest checkpoint is reloaded every episode
+.\.venv\Scripts\python.exe -m envs.pybullet_view
+.\.venv\Scripts\python.exe -m envs.pybullet_view --run experiments/runs/<run> --model best_model --tasks antipodal
+.\.venv\Scripts\python.exe -m envs.pybullet_view --controller greedy --fleet mixed_10 --speed 2
+# benchmark trained policies on Crazyflie dynamics instead of the point-mass model
+.\.venv\Scripts\python.exe -m policies.benchmark (Get-Item experiments/runs/*_ppo_swarm_safe_s*) --sim pybullet --filter on --episodes 5
+```
+
+The dashboard sidebar has the same viewer under **Watch in 3D (PyBullet)**. Training writes `latest_model.zip` every 5 rollouts (`latest_every_rollouts`) so the viewer can follow it; the viewer never slows training, since training keeps the fast point-mass simulator. Known issue: the library's downwash model (`--physics pyb_gnd_drag_dw` / `pyb_dw`) blows up when two drones are at nearly the same height, so the default is `pyb_drag`.
+
 ## Export a policy for the Crazyflies
 
 ```powershell
@@ -111,7 +126,7 @@ Things these sources use that MAESTRO does not have yet:
 ## Layout
 
 ```
-envs/          point-mass swarm simulator (batched), SB3 adapter, single-world env
+envs/          point-mass swarm simulator (batched), SB3 adapter, single-world env, PyBullet backend and 3D viewer
 tasks/         task targets: formations (circle, line, grid, triangle, scatter), figure 8, swaps
 robots/        capability profiles, mock fleets, constraint sampling
 policies/      PPO training, callbacks, benchmark, policy export
