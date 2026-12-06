@@ -12,3 +12,9 @@ matplotlib>=3.8
 # Dashboard
 streamlit>=1.40
 plotly>=5.22
+
+# Crazyflie rigid-body simulator (evaluation and the 3D viewer, envs/pybullet_swarm.py).
+# On Windows pybullet builds from source: needs Visual Studio C++ tools and the Windows SDK.
+pybullet==3.2.7
+transforms3d>=0.4
+gym-pybullet-drones @ git+https://github.com/utiasDSL/gym-pybullet-drones.git@781e434

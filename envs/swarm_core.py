@@ -1,30 +1,4 @@
-"""Batched point-mass simulator for a heterogeneous Crazyflie swarm.
-
-State is held as arrays of shape (M, N, ...) for M independent worlds with N
-drones each, so stepping 16 worlds x 10 drones is a handful of numpy calls.
-
-Dynamics (per drone, dt = control period):
-    v_cmd  = filter(scale(action))                 # controllers/velocity_controller.py
-    v     <- v + alpha * (v_cmd - v), |dv| <= a_max * dt,   alpha = 1 - exp(-dt / tau)
-    v     <- v + downwash(p) * dt                  # optional, drones flying below others
-    p     <- p + v * dt
-This first-order lag stands in for the Crazyflie onboard velocity controller;
-tau is randomised per world and should later be fitted to real flight logs
-(sim-to-real tuning). `filter` is the box safety filter, plus the pairwise
-collision filter when `collision_filter.enabled` is set, the same code the
-hardware runner uses.
-
-Training aids (see README, "Collision avoidance" for sources):
-* `replay`: failed episodes (a collision, or targets not reached) are stored and
-  re-run from the same initial state with some probability (adapted from the
-  collision-episode replay of Huang et al. 2023).
-* `swap_active` + `curriculum`: the number of drones that actually swap grows
-  during training, the rest hold position (curriculum, after Long et al. 2018).
-
-Each drone gets a *local* observation (own state, its target, its own
-constraints, k nearest neighbours). A single policy is shared by all drones,
-which is what lets the same checkpoint run on 1, 5 or 10 Crazyflies.
-"""
+"""Batched point-mass simulator for the Crazyflie swarm: dynamics, tasks, rewards and metrics."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -41,57 +15,52 @@ from robots.capabilities import FleetConstraints, sample_random_constraints
 from tasks.targets import evaluate_targets, sample_task
 
 DEFAULT_REWARD = {
-    "progress": 1.0,     # potential-based: reduction in distance to target
-    "distance": 0.5,     # -distance (m)
-    "precision": 0.5,    # bonus exp(-(d / precision_sigma)^2)
+    "progress": 1.0,
+    "distance": 0.5,
+    "precision": 0.5,
     "precision_sigma": 0.08,
-    "collision": 2.0,    # per step while closer than COLLISION_DIST
-    "proximity": 0.5,    # ramps from 0 at safe_dist to 1 at COLLISION_DIST
+    "collision": 2.0,
+    "proximity": 0.5,
     "safe_dist": 0.35,
-    "smooth": 0.05,      # -|a_t - a_{t-1}|^2
-    "boundary": 0.5,     # -(m/s removed by the safety filter)
-    "intervention": 0.5, # -(m/s changed by the collision filter), so the policy avoids
-                         # needing it instead of leaning on it
-    "downwash": 0.0,     # per step while flying inside another drone's downwash
+    "smooth": 0.05,
+    "boundary": 0.5,
+    "intervention": 0.5,
+    "downwash": 0.0,
 }
 
 DOWNWASH_DEFAULTS = {
     "enabled": False,
-    "radius": 0.15,      # m, horizontal radius of the downwash column
-    "height": 0.50,      # m, how far below a drone the downwash reaches
-    "accel": 2.0,        # m/s^2, peak downward push, directly under the other drone
-    "noise": 0.05,       # m/s, extra velocity noise at peak
+    "radius": 0.15,
+    "height": 0.50,
+    "accel": 2.0,
+    "noise": 0.05,
 }
 
-# trigger "failure": collided or missed the target (with the collision filter on, collisions
-# are rare and the hard cases are deadlocks); "collision": collided, as in Huang et al. 2023.
 REPLAY_DEFAULTS = {"prob": 0.0, "size": 256, "trigger": "failure"}
 
 DEFAULT_ENV = {
     "n_drones": 10,
-    "dt": 0.1,                 # 10 Hz control, matches the ROS 2 setpoint rate we stream
+    "dt": 0.1,
     "episode_seconds": 20.0,
     "k_neighbours": 4,
     "tau_range": [0.15, 0.35],
-    "accel_max": 3.0,          # m/s^2
-    "vel_noise": 0.02,         # m/s process noise per step
-    "obs_pos_noise": 0.005,    # m, Lighthouse-level position noise
+    "accel_max": 3.0,
+    "vel_noise": 0.02,
+    "obs_pos_noise": 0.005,
     "start_min_spacing": 0.35,
     "constraint_randomization": True,
     "p_heterogeneous": 0.6,
     "tasks": {"formation": 0.4, "figure8": 0.3, "swap": 0.3},
-    "shapes": None,            # None = all shapes equally likely
-    "swap_variants": None,     # None = antipodal, rows, pairs, shuffle equally likely
+    "shapes": None,
+    "swap_variants": None,
     "formation_spacing": 0.35,
     "figure8_speed": [0.15, 0.6],
-    "figure8_spacing": 0.30,   # min target separation on the loop; 10 drones max out near 0.35 m
+    "figure8_spacing": 0.30,
     "success_tol": {"formation": 0.10, "figure8": 0.15, "swap": 0.10},
-    "swap_active": None,       # drones that swap (the rest hold position); None = all
+    "swap_active": None,
     "collision_filter": COLLISION_FILTER_DEFAULTS,
     "downwash": DOWNWASH_DEFAULTS,
     "replay": REPLAY_DEFAULTS,
-    # Piecewise-linear schedules over training progress (0..1), e.g.
-    # {"swap_active": [[0.0, 4], [0.5, 10]]}. Keys may be dotted ("replay.prob").
     "curriculum": None,
     "reward": DEFAULT_REWARD,
 }
@@ -109,10 +78,9 @@ def merge_env_config(cfg: dict | None) -> dict:
 
 
 def schedule_value(points, progress: float):
-    """Piecewise-linear value at `progress` from [[x0, v0], [x1, v1], ...]."""
     xs = [float(p[0]) for p in points]
     vs = [p[1] for p in points]
-    if not all(isinstance(v, (int, float)) for v in vs):  # non-numeric: step function
+    if not all(isinstance(v, (int, float)) for v in vs):
         return vs[max(i for i, x in enumerate(xs) if x <= progress)] if progress >= xs[0] else vs[0]
     v = float(np.interp(progress, xs, [float(v) for v in vs]))
     return int(round(v)) if all(isinstance(v, int) for v in vs) else v
@@ -120,7 +88,6 @@ def schedule_value(points, progress: float):
 
 @dataclass
 class WorldStats:
-    """Per-world episode accumulators."""
 
     ret: np.ndarray
     err_sum: np.ndarray
@@ -130,8 +97,8 @@ class WorldStats:
     near_misses: np.ndarray
     violation: np.ndarray
     partial: np.ndarray = field(default=None)
-    intervention: np.ndarray = field(default=None)  # (M, N) m/s changed by the collision filter
-    downwash: np.ndarray = field(default=None)      # (M, N) steps spent in another drone's downwash
+    intervention: np.ndarray = field(default=None)
+    downwash: np.ndarray = field(default=None)
 
 
 class SwarmCore:
@@ -175,16 +142,13 @@ class SwarmCore:
         self.stats = WorldStats(*(np.zeros((M, N)) for _ in range(2)), np.zeros((M, N)),
                                 np.zeros(M), np.zeros(M), np.zeros(M), np.zeros((M, N)),
                                 np.zeros(M, dtype=bool), np.zeros((M, N)), np.zeros((M, N)))
-        # Collision replay: initial states of episodes that ended with a collision.
         self.replay_buf: list[dict] = []
         self.replayed = np.zeros(M, dtype=bool)
         self.ep_init: list[dict | None] = [None] * M
         self.progress = 0.0
         self._min_sep = np.full(M, np.inf)
 
-    # -------------------------------------------------------------- curriculum
     def set_curriculum(self, progress: float) -> dict:
-        """Apply the config's curriculum schedules at training progress 0..1."""
         self.progress = float(progress)
         applied = {}
         for key, points in (self.cfg.get("curriculum") or {}).items():
@@ -198,7 +162,6 @@ class SwarmCore:
         self.rw = self.cfg["reward"]
         return applied
 
-    # ------------------------------------------------------------------ reset
     def reset(self) -> np.ndarray:
         self.reset_worlds(np.arange(self.M), first=True)
         return self.observe()
@@ -233,7 +196,7 @@ class SwarmCore:
             tp = sample_task(self.rng, self.pos[m], ms, lo, hi, task_probs, shape_probs,
                              c["formation_spacing"], tuple(c["figure8_speed"]), c["figure8_spacing"],
                              swap_probs, c["swap_active"])
-            if tp.start is not None:  # the task fixes where drones begin (swap tasks)
+            if tp.start is not None:
                 self.pos[m] = tp.start
             self.base[m], self.amp[m], self.omega[m] = tp.base, tp.amp, tp.omega
             self.phase[m], self.rot[m], self.kind[m], self.shape[m] = tp.phase, tp.rot, tp.kind, tp.shape
@@ -249,7 +212,7 @@ class SwarmCore:
         snap = {}
         for k in self._SNAP:
             v = getattr(self, k)[m]
-            snap[k] = v.copy() if isinstance(v, np.ndarray) else v  # kind/shape are plain str
+            snap[k] = v.copy() if isinstance(v, np.ndarray) else v
         return snap
 
     def _restore(self, m: int, snap: dict):
@@ -262,8 +225,6 @@ class SwarmCore:
     def _reset_episode(self, m: int, first: bool):
         self.t[m] = 0.0
         self.steps[m] = 0
-        # Desynchronise episode ends across worlds on the very first episode
-        # so rollouts don't contain every world resetting at the same step.
         partial = first and self.desync and self.M > 1
         self.ep_limit[m] = self.rng.integers(self.max_steps // 4, self.max_steps) if partial else self.max_steps
         s = self.stats
@@ -275,7 +236,6 @@ class SwarmCore:
         self._min_sep[m] = np.inf
 
     def _sample_starts(self, lo, hi, tries: int = 4000) -> np.ndarray:
-        """Random hover positions (as if just after take-off), spaced apart."""
         spacing = self.cfg["start_min_spacing"]
         pts = np.zeros((self.N, 3))
         for i in range(self.N):
@@ -286,17 +246,11 @@ class SwarmCore:
             pts[i] = q
         return pts
 
-    # ------------------------------------------------------------------ step
     def targets(self):
         return evaluate_targets(self.base, self.amp, self.omega, self.phase, self.rot,
                                 self.t, self.box_lo, self.box_hi)
 
     def step(self, action: np.ndarray):
-        """Advance all worlds. action: (M, N, 3) in [-1, 1].
-
-        Returns (obs, reward (M,N), done (M,), terminal_obs (M,N,D) or None,
-        world_infos: list of dicts for worlds that finished this step).
-        """
         c, rw, dt = self.cfg, self.rw, self.dt
         action = np.clip(np.asarray(action, dtype=np.float64).reshape(self.M, self.N, 3), -1, 1)
 
@@ -306,23 +260,15 @@ class SwarmCore:
         if cf["enabled"]:
             v_col, _ = collision_filter(self.pos, v_cmd, self.box_lo, self.box_hi, self.max_speed,
                                         dt, vel=self.vel, **{k: v for k, v in cf.items() if k != "enabled"})
-            intervention = np.linalg.norm(v_col - v_safe, axis=-1)  # beyond what the box filter did
+            intervention = np.linalg.norm(v_col - v_safe, axis=-1)
             v_safe = v_col
         else:
             intervention = np.zeros((self.M, self.N))
 
-        alpha = (1.0 - np.exp(-dt / self.tau))[:, None, None]
-        dv = alpha * (v_safe - self.vel)
-        dv_norm = np.linalg.norm(dv, axis=-1, keepdims=True)
-        dv_max = c["accel_max"] * dt
-        dv = np.where(dv_norm > dv_max, dv * dv_max / np.maximum(dv_norm, 1e-9), dv)
-        self.vel = self.vel + dv + self.rng.normal(0, c["vel_noise"], self.vel.shape)
-        in_downwash = self._apply_downwash()
-        self.pos = self.pos + self.vel * dt
+        in_downwash = self._integrate(v_safe)
         self.t = self.t + dt
         self.steps += 1
 
-        # --- reward
         tgt, _ = self.targets()
         dist = np.linalg.norm(tgt - self.pos, axis=-1)
         progress = (self.prev_dist - dist) / (V_REF * dt)
@@ -349,7 +295,6 @@ class SwarmCore:
         )
         self.prev_action = action
 
-        # --- episode statistics (events counted on onset, each pair once)
         s = self.stats
         s.ret += reward
         s.err_sum += dist
@@ -374,20 +319,25 @@ class SwarmCore:
             self.reset_worlds(np.flatnonzero(done))
         return self.observe(), reward, done, terminal_obs, infos
 
-    def _apply_downwash(self) -> np.ndarray:
-        """Push drones down (and shake them) when they fly below another drone.
+    def _integrate(self, v_safe: np.ndarray) -> np.ndarray:
+        c, dt = self.cfg, self.dt
+        alpha = (1.0 - np.exp(-dt / self.tau))[:, None, None]
+        dv = alpha * (v_safe - self.vel)
+        dv_norm = np.linalg.norm(dv, axis=-1, keepdims=True)
+        dv_max = c["accel_max"] * dt
+        dv = np.where(dv_norm > dv_max, dv * dv_max / np.maximum(dv_norm, 1e-9), dv)
+        self.vel = self.vel + dv + self.rng.normal(0, c["vel_noise"], self.vel.shape)
+        in_downwash = self._apply_downwash()
+        self.pos = self.pos + self.vel * dt
+        return in_downwash
 
-        A simple, uncalibrated stand-in for Crazyflie downwash; Preiss et al.
-        (2017) handle the same effect by keeping drones inside z-elongated
-        ellipsoids. Strength falls off linearly with horizontal offset and with
-        vertical distance. Returns a (M, N) 0..1 exposure.
-        """
+    def _apply_downwash(self) -> np.ndarray:
         dw = self.cfg["downwash"]
         if not dw["enabled"]:
             return np.zeros((self.M, self.N))
-        rel = self.pos[:, None, :, :] - self.pos[:, :, None, :]  # [m, i, j] = p_j - p_i
+        rel = self.pos[:, None, :, :] - self.pos[:, :, None, :]
         dxy = np.linalg.norm(rel[..., :2], axis=-1)
-        dz = rel[..., 2]  # > 0: j is above i
+        dz = rel[..., 2]
         k = (np.clip(1 - dxy / dw["radius"], 0, 1) * np.clip(1 - dz / dw["height"], 0, 1) * (dz > 0))
         k[:, np.arange(self.N), np.arange(self.N)] = 0.0
         exposure = np.clip(k.sum(-1), 0, 1)
@@ -422,20 +372,17 @@ class SwarmCore:
             "tail_err": float(tail.mean()),
             "final_err": float(final_dist.mean()),
             "success": float(tail.mean() < tol),
-            # Point masses pass through each other, so arriving is not enough:
-            # this is the headline metric (on target AND no collision all episode).
             "safe_success": float(tail.mean() < tol and s.collisions[m] == 0),
             "drone_success": float((tail < tol).mean()),
             "collisions": int(s.collisions[m]),
             "near_misses": int(s.near_misses[m]),
             "boundary_violation": float(s.violation[m].sum() * self.dt),
-            "filter_intervention": float(s.intervention[m].mean() / steps),  # m/s per drone-step
+            "filter_intervention": float(s.intervention[m].mean() / steps),
             "downwash_exposure": float(s.downwash[m].mean() / steps),
             "min_separation": float(self._min_sep[m]),
             "replayed": bool(self.replayed[m]),
         }
 
-    # ------------------------------------------------------------- observation
     def observe(self) -> np.ndarray:
         M, N, k = self.M, self.N, self.k
         pos_obs = self.pos + self.rng.normal(0, self.cfg["obs_pos_noise"], self.pos.shape)
@@ -448,8 +395,7 @@ class SwarmCore:
             (self.box_hi - ARENA_CENTER) / ARENA_HALF,
         ], -1)
 
-        # k nearest neighbours: relative position, relative velocity, valid flag
-        rel_p = pos_obs[:, None, :, :] - pos_obs[:, :, None, :]  # [m, i, j] = p_j - p_i
+        rel_p = pos_obs[:, None, :, :] - pos_obs[:, :, None, :]
         rel_v = self.vel[:, None, :, :] - self.vel[:, :, None, :]
         d = np.linalg.norm(rel_p, axis=-1)
         d[:, np.arange(N), np.arange(N)] = np.inf
