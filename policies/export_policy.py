@@ -1,13 +1,4 @@
-"""Export a trained PPO actor for deployment on the Crazyflie fleet.
-
-    python -m policies.export_policy experiments/runs/<run> [--model best_model] [--to policies/checkpoints/<name>]
-
-Writes a TorchScript module (deterministic mean action, obs (B, D) -> action (B, 3)),
-the env config it was trained with, and a short spec. The hardware runner only
-needs torch + this folder: it builds the same observation per drone from
-Lighthouse poses, runs the actor, and sends the result through
-controllers/velocity_controller.py, exactly as in simulation.
-"""
+"""Exports a trained actor to TorchScript with its config and observation/action spec."""
 from __future__ import annotations
 
 import argparse
@@ -43,7 +34,6 @@ def main():
     obs_dim = model.observation_space.shape[0]
     actor = Actor(model.policy).eval()
 
-    # The exported actor must match SB3's deterministic prediction.
     x = np.random.default_rng(0).normal(size=(32, obs_dim)).astype(np.float32)
     ref = model.predict(x, deterministic=True)[0]
     with torch.no_grad():
@@ -61,8 +51,6 @@ def main():
         "action": "normalised velocity in the unit ball, scaled by each drone's max_speed",
         "control_rate_hz": 1.0 / cfg["env"]["dt"], "k_neighbours": cfg["env"]["k_neighbours"],
         "observation_builder": "envs/swarm_core.py SwarmCore.observe",
-        # The hardware runner must apply the same filter the policy was trained with:
-        # VelocityController(..., collision=collision_filter).
         "collision_filter": cfg["env"].get("collision_filter", {"enabled": False}),
     }, indent=2))
     print(f"exported to {out_dir} (max |actor - sb3| = {err:.2e})")

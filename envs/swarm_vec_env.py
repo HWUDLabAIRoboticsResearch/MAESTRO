@@ -1,9 +1,4 @@
-"""Stable-Baselines3 adapter: every drone in every world is one "env" slot.
-
-This is parameter sharing: SB3 sees M*N independent agents with the same
-observation/action space and trains one policy for all of them. Each agent's
-observation is local, so at deployment the same policy runs per Crazyflie.
-"""
+"""Stable-Baselines3 VecEnv that treats every drone in every world as one agent."""
 from __future__ import annotations
 
 import time
@@ -30,7 +25,6 @@ class SwarmVecEnv(VecEnv):
         self._actions = None
         self._t0 = time.time()
 
-    # SB3 API ---------------------------------------------------------------
     def reset(self):
         return self.core.reset().reshape(self.num_envs, -1)
 
@@ -47,11 +41,10 @@ class SwarmVecEnv(VecEnv):
                 j = m * N + i
                 infos[j] = {
                     "terminal_observation": term_obs[m, i],
-                    "TimeLimit.truncated": True,  # time limit, so PPO bootstraps the value
+                    "TimeLimit.truncated": True,
                     "episode": {"r": float(wi["return_per_drone"][i]), "l": wi["length"],
                                 "t": round(time.time() - self._t0, 6)},
                 }
-            # Replayed (collision) episodes are harder than average; keep them out of the curves.
             if not wi["partial"] and not wi["replayed"]:
                 infos[m * N]["swarm"] = {k: v for k, v in wi.items() if k != "return_per_drone"}
         dones = np.repeat(done, N)

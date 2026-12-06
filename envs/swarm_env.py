@@ -1,8 +1,4 @@
-"""Single-world multi-agent environment (Gymnasium conventions, per-agent spaces).
-
-Used for evaluation, trajectory recording and, later, as the reference for the
-hardware runner: `obs` is (N, obs_dim), `action` is (N, 3), rewards are (N,).
-"""
+"""Single-world swarm environment used for evaluation and recording episodes."""
 from __future__ import annotations
 
 import numpy as np
@@ -30,10 +26,8 @@ class SwarmEnv:
         return self.core.observe()[0], self._info()
 
     def step(self, action: np.ndarray):
-        # Snapshot before stepping: the core auto-resets a finished world.
         obs, rew, done, term_obs, infos = self.core.step(np.asarray(action)[None])
         if done[0]:
-            # The world has already been re-sampled, so only episode stats are valid here.
             return term_obs[0], rew[0], False, True, {"episode": infos[0]}
         return obs[0], rew[0], False, False, self._info()
 
@@ -51,10 +45,6 @@ class SwarmEnv:
 
 def rollout(env: SwarmEnv, policy_fn, task: str | None = None, shape: str | None = None,
             seed: int | None = None) -> dict:
-    """Run one episode and return the full trajectory plus episode metrics.
-
-    policy_fn: obs (N, D) -> action (N, 3).
-    """
     obs, info = env.reset(seed=seed, options={"task": task, "shape": shape})
     cons = env.constraints()
     pos, tgt, t = [info["pos"]], [info["target"]], [info["t"]]

@@ -1,4 +1,4 @@
-"""Render an episode as an animated 3D GIF (or MP4 if ffmpeg is installed), for slides and the demo video."""
+"""Renders a recorded episode as an animated 3D GIF."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -22,7 +22,7 @@ def render_animation(tr: dict, path: Path, fps: float | None = None, stride: int
     dt = float(t[1] - t[0]) if T > 1 else 0.1
     tail = max(1, int(round(tail_s / dt)))
     frames = list(range(0, T, stride))
-    fps = fps or 1.0 / (dt * stride)  # default: real time
+    fps = fps or 1.0 / (dt * stride)
 
     fig = plt.figure(figsize=(8, 6.4), facecolor=p["surface"])
     ax = fig.add_subplot(projection="3d", computed_zorder=False)

@@ -1,4 +1,4 @@
-"""Read training runs from experiments/runs/ for the dashboard."""
+"""Loads run folders, training logs and saved trajectories for the dashboard."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS_DIR = ROOT / "experiments" / "runs"
-STALE_AFTER_S = 120  # a "running" run that has not reported for this long is flagged
+STALE_AFTER_S = 120
 
 X_AXES = {
     "Agent timesteps": "time/total_timesteps",
@@ -24,8 +24,8 @@ X_AXES = {
 @dataclass
 class Run:
     path: Path
-    name: str          # folder name, unique
-    group: str         # config name, shared by seeds of the same experiment
+    name: str
+    group: str
     seed: int | None
     status: dict
     config: dict
@@ -68,7 +68,6 @@ def list_runs(runs_dir: Path = RUNS_DIR) -> list[Run]:
 
 
 def load_progress(run_path: Path) -> pd.DataFrame:
-    """progress.csv written by the SB3 logger. Safe to call while training writes it."""
     p = run_path / "progress.csv"
     if not p.exists() or p.stat().st_size == 0:
         return pd.DataFrame()
@@ -82,10 +81,9 @@ def load_progress(run_path: Path) -> pd.DataFrame:
 
 
 def list_trajectories(run_path: Path) -> pd.DataFrame:
-    """Index of saved eval trajectories: timesteps, fleet, task, path."""
     rows = []
     for f in (run_path / "eval").glob("traj_*.npz"):
-        m = re.match(r"traj_(\d+)_(.+)_([a-z0-9]+)\.npz$", f.name)  # fleet names may contain "_"
+        m = re.match(r"traj_(\d+)_(.+)_([a-z0-9]+)\.npz$", f.name)
         if m:
             rows.append({"timesteps": int(m.group(1)), "fleet": m.group(2), "task": m.group(3), "path": f})
     return pd.DataFrame(rows, columns=["timesteps", "fleet", "task", "path"]).sort_values("timesteps")
@@ -102,7 +100,6 @@ def load_trajectory(path: Path) -> dict:
 
 
 def ema(y: np.ndarray, weight: float) -> np.ndarray:
-    """TensorBoard-style exponential smoothing that ignores NaNs."""
     if weight <= 0:
         return y
     out = np.full_like(y, np.nan, dtype=float)
@@ -116,7 +113,6 @@ def ema(y: np.ndarray, weight: float) -> np.ndarray:
 
 
 def aggregate(series: list[tuple[np.ndarray, np.ndarray]], n: int = 200):
-    """Mean and std of several (x, y) series on a shared grid (seed aggregation)."""
     series = [(x, y) for x, y in series if len(x) > 1]
     if not series:
         return None

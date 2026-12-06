@@ -1,10 +1,4 @@
-"""Robot capability profiles and fleets.
-
-A fleet is turned into a `FleetConstraints` object: per-drone arrays that the
-simulator, the safety filter and the policy observation all read. The same
-object is built from the YAML fleet on hardware, so whatever limits the policy
-was trained to respect are exactly the limits enforced on the Crazyflies.
-"""
+"""Robot capability profiles, mock fleets and constraint sampling."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -31,7 +25,6 @@ class RobotProfile:
     equipment: list[str] = field(default_factory=list)
 
     def box(self) -> tuple[np.ndarray, np.ndarray]:
-        """Allowed flight box (lo, hi) for this drone, intersected with the arena."""
         lo, hi = ARENA_LO.copy(), ARENA_HI.copy()
         if self.region is not None:
             x0, x1, y0, y1 = self.region
@@ -44,12 +37,11 @@ class RobotProfile:
 
 @dataclass
 class FleetConstraints:
-    """Per-drone constraint arrays, shape (N,) or (N, 3)."""
 
     ids: list[str]
-    max_speed: np.ndarray  # (N,)
-    box_lo: np.ndarray  # (N, 3)
-    box_hi: np.ndarray  # (N, 3)
+    max_speed: np.ndarray
+    box_lo: np.ndarray
+    box_hi: np.ndarray
 
     @property
     def n(self) -> int:
@@ -62,7 +54,6 @@ def load_profiles(path: Path = PROFILES_PATH) -> dict[str, RobotProfile]:
 
 
 def load_fleet(fleet: str | Path) -> tuple[list[dict], dict[str, RobotProfile]]:
-    """Load a fleet by name (robots/fleets/<name>.yaml) or path."""
     path = Path(fleet)
     if not path.suffix:
         path = FLEETS_DIR / f"{fleet}.yaml"
@@ -93,24 +84,17 @@ def sample_random_constraints(
     min_z_band: float = 0.3,
     p_region: float = 0.15,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Domain-randomised mock constraints for training.
-
-    Returns (max_speed (n,), box_lo (n,3), box_hi (n,3)). With probability
-    1 - p_heterogeneous a drone gets the standard profile, otherwise its speed
-    cap, height band and (rarely) region are randomised. Training on this
-    distribution is what lets one shared policy serve any mock fleet.
-    """
     max_speed = np.ones(n)
     lo = np.tile(ARENA_LO, (n, 1)).astype(np.float64)
     hi = np.tile(ARENA_HI, (n, 1)).astype(np.float64)
     het = rng.random(n) < p_heterogeneous
     for i in np.flatnonzero(het):
         max_speed[i] = rng.uniform(*speed_range)
-        if rng.random() < 0.5:  # height band
+        if rng.random() < 0.5:
             band = rng.uniform(min_z_band, ARENA_HI[2] - ARENA_LO[2])
             z0 = rng.uniform(ARENA_LO[2], ARENA_HI[2] - band)
             lo[i, 2], hi[i, 2] = z0, z0 + band
-        if rng.random() < p_region:  # half-arena region
+        if rng.random() < p_region:
             axis = rng.integers(2)
             if rng.random() < 0.5:
                 hi[i, axis] = 0.0

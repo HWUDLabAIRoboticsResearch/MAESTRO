@@ -1,22 +1,4 @@
-"""Task target generators.
-
-Every task in this first task set is expressed in one parametric form, so the
-simulator can evaluate all worlds and drones in a single vectorised call:
-
-    theta_i(t) = omega * t + phase_i
-    offset_i   = R(rot) @ [ax_i * sin(theta_i), ay_i * sin(2 * theta_i)]
-    target_i   = base_i + [offset_i, 0]
-
-* static formations (line, circle, grid, triangle, scatter): ax = ay = 0
-* figure 8 (lemniscate of Gerono / Lissajous 1:2): ax, ay > 0, drones phase-shifted
-* swap (antipodal, rows, pairs, shuffle): static goals, but the task also sets
-  the start positions so that straight-line paths cross or meet head-on. These
-  are the tasks where flying straight at the target collides.
-
-Targets are clipped into each drone's allowed box, so a drone that cannot
-reach part of the task does the closest feasible thing instead (the "do as
-much of the task as possible" rule from INSTRUCTIONS.md 1.2).
-"""
+"""Task targets: formations, figure 8 and position swaps."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -29,29 +11,23 @@ from envs.arena import ARENA_HI, ARENA_LO
 TASK_KINDS = ("formation", "figure8", "swap")
 SWAP_VARIANTS = ("antipodal", "rows", "pairs", "shuffle")
 SHAPES = ("circle", "line", "grid", "triangle", "scatter")
-TARGET_MARGIN = 0.12  # keep targets this far inside each drone's box
+TARGET_MARGIN = 0.12
 
 
 @dataclass
 class TaskParams:
-    """Parameters of one task instance for one world with N drones."""
 
     kind: str
     shape: str
-    base: np.ndarray  # (N, 3)
-    amp: np.ndarray  # (N, 2)
+    base: np.ndarray
+    amp: np.ndarray
     omega: float
-    phase: np.ndarray  # (N,)
+    phase: np.ndarray
     rot: float
-    start: np.ndarray | None = None  # (N, 3) if the task fixes start positions
+    start: np.ndarray | None = None
 
 
 def evaluate_targets(base, amp, omega, phase, rot, t, box_lo, box_hi):
-    """Vectorised target position and velocity.
-
-    Shapes: base (..., N, 3), amp (..., N, 2), omega (...), phase (..., N),
-    rot (...), t (...), boxes (..., N, 3). Returns pos, vel of shape (..., N, 3).
-    """
     omega = np.asarray(omega)[..., None]
     theta = omega * np.asarray(t)[..., None] + phase
     ox = amp[..., 0] * np.sin(theta)
@@ -72,12 +48,7 @@ def evaluate_targets(base, amp, omega, phase, rot, t, box_lo, box_hi):
     return pos, vel
 
 
-# ---------------------------------------------------------------------------
-# Formation shapes
-# ---------------------------------------------------------------------------
-
 def _unit_shape(rng: np.random.Generator, shape: str, n: int) -> np.ndarray:
-    """Shape points (n, 2) with unit nearest-neighbour spacing (approximately)."""
     if shape == "circle":
         ang = 2 * np.pi * np.arange(n) / n
         r = 1.0 / (2 * np.sin(np.pi / n)) if n > 1 else 0.0
@@ -123,7 +94,6 @@ def _scatter(rng, n, lo, hi, spacing, tries=2000):
 
 
 def sample_formation_slots(rng, n, shape, min_spacing=0.35, tries=100) -> np.ndarray:
-    """Formation slots (n, 3) inside the arena with at least `min_spacing` between them."""
     lo, hi = ARENA_LO + TARGET_MARGIN, ARENA_HI - TARGET_MARGIN
     if shape == "scatter":
         return _scatter(rng, n, lo, hi, min_spacing)
@@ -134,7 +104,7 @@ def sample_formation_slots(rng, n, shape, min_spacing=0.35, tries=100) -> np.nda
         c, s = np.cos(ang), np.sin(ang)
         xy = unit * scale @ np.array([[c, s], [-s, c]])
         z = np.full(n, rng.uniform(lo[2] + 0.1, hi[2] - 0.1))
-        if shape == "line" and rng.random() < 0.5:  # tilted line uses height too
+        if shape == "line" and rng.random() < 0.5:
             z = z + np.linspace(-1, 1, n) * rng.uniform(0, (hi[2] - lo[2]) / 2)
         pts = np.column_stack([xy, z])
         span_lo, span_hi = pts.min(0), pts.max(0)
@@ -148,11 +118,6 @@ def sample_formation_slots(rng, n, shape, min_spacing=0.35, tries=100) -> np.nda
 
 
 def assign_slots(start: np.ndarray, slots: np.ndarray, box_lo, box_hi) -> np.ndarray:
-    """Hungarian assignment of drones to slots. Infeasible slots are penalised.
-
-    This is the non-learned baseline allocator (INSTRUCTIONS.md 4.6) in its
-    simplest form: cost = travel distance + penalty for leaving the drone's box.
-    """
     d = np.linalg.norm(start[:, None] - slots[None], axis=-1)
     outside = np.any((slots[None] < box_lo[:, None]) | (slots[None] > box_hi[:, None]), axis=-1)
     _, col = linear_sum_assignment(d + 10.0 * outside)
@@ -193,12 +158,7 @@ def sample_task(
     raise ValueError(f"unknown task kind {kind}")
 
 
-# ---------------------------------------------------------------------------
-# Swap tasks
-# ---------------------------------------------------------------------------
-
 def _common_z_range(box_lo, box_hi):
-    """Altitude range inside every drone's height band, or the arena range if none."""
     lo, hi = ARENA_LO + TARGET_MARGIN, ARENA_HI - TARGET_MARGIN
     z_lo = max(lo[2], float(box_lo[:, 2].max()) + TARGET_MARGIN)
     z_hi = min(hi[2], float(box_hi[:, 2].min()) - TARGET_MARGIN)
@@ -208,7 +168,6 @@ def _common_z_range(box_lo, box_hi):
 
 
 def _place_2d(rng, pts: np.ndarray, rotate: bool = True, tries: int = 50) -> np.ndarray | None:
-    """Randomly rotate and translate 2D points so they fit in the arena (or None)."""
     lo, hi = (ARENA_LO + TARGET_MARGIN)[:2], (ARENA_HI - TARGET_MARGIN)[:2]
     for _ in range(tries):
         a = rng.uniform(0, 2 * np.pi) if rotate else 0.0
@@ -221,7 +180,6 @@ def _place_2d(rng, pts: np.ndarray, rotate: bool = True, tries: int = 50) -> np.
 
 
 def _swap_layout(rng, n: int, variant: str, spacing: float) -> tuple[np.ndarray, np.ndarray]:
-    """2D start and goal points (n, 2) for a swap variant."""
     lo, hi = (ARENA_LO + TARGET_MARGIN)[:2], (ARENA_HI - TARGET_MARGIN)[:2]
     for _ in range(100):
         if variant == "antipodal":
@@ -238,16 +196,16 @@ def _swap_layout(rng, n: int, variant: str, spacing: float) -> tuple[np.ndarray,
             xs = (np.arange(n) % k - (k - 1) / 2) * dx
             ys = np.where(np.arange(n) < k, -gap / 2, gap / 2)
             start = np.column_stack([xs, ys])
-            goal = np.column_stack([xs, -ys])  # straight across: head-on with the opposite drone
+            goal = np.column_stack([xs, -ys])
             placed = _place_2d(rng, np.vstack([start, goal]))
         elif variant in ("pairs", "shuffle"):
             start = _scatter(rng, n, lo, hi, spacing)
             perm = rng.permutation(n)
-            if variant == "pairs":  # disjoint pairs exchange positions
+            if variant == "pairs":
                 goal_idx = np.arange(n)
                 for a, b in zip(perm[0::2], perm[1::2]):
                     goal_idx[a], goal_idx[b] = b, a
-            else:  # derangement: every drone moves
+            else:
                 while np.any(perm == np.arange(n)) and n > 1:
                     perm = rng.permutation(n)
                 goal_idx = perm
@@ -260,13 +218,6 @@ def _swap_layout(rng, n: int, variant: str, spacing: float) -> tuple[np.ndarray,
 
 
 def _sample_swap(rng, n, variant, box_lo, box_hi, spacing, n_active: int | None = None) -> TaskParams:
-    """Swap layout for n drones. With n_active < n, only that many drones move to
-    their swap goal and the rest hold their start position (curriculum stage).
-
-    A drone whose box excludes its slot is clamped into its box, which can put it
-    on top of another drone. Layouts where clamped starts or goals end up closer
-    than 0.8 * spacing are rejected and resampled (the best one is kept if none pass).
-    """
     lo, hi = box_lo + TARGET_MARGIN, box_hi - TARGET_MARGIN
     best, best_sep = None, -1.0
     for _ in range(50):
@@ -274,8 +225,6 @@ def _sample_swap(rng, n, variant, box_lo, box_hi, spacing, n_active: int | None 
         z = rng.uniform(*_common_z_range(box_lo, box_hi))
         start = np.column_stack([start2, np.full(n, z)])
         goal = np.column_stack([goal2, np.full(n, z)])
-        # Capability-aware allocation: drone i takes start/goal slot k only if both
-        # are inside its allowed box (penalised otherwise), via Hungarian assignment.
         out_s = np.any((start[None] < box_lo[:, None]) | (start[None] > box_hi[:, None]), axis=-1)
         out_g = np.any((goal[None] < box_lo[:, None]) | (goal[None] > box_hi[:, None]), axis=-1)
         _, col = linear_sum_assignment(out_s.astype(float) + out_g + 1e-3 * rng.random((n, n)))
@@ -294,11 +243,6 @@ def _sample_swap(rng, n, variant, box_lo, box_hi, spacing, n_active: int | None 
 
 
 def figure8_min_spacing(center, ax, ay, rot, phase, z, box_lo, box_hi, samples: int = 90) -> float:
-    """Smallest distance between any two drones' targets over one full lap (m).
-
-    Evaluated on the targets after clipping into each drone's box, i.e. on what
-    the drones will actually be asked to fly.
-    """
     n = len(phase)
     th = np.linspace(0, 2 * np.pi, samples, endpoint=False)
     base = np.broadcast_to(np.column_stack([np.tile(center, (n, 1)), z]), (samples, n, 3)).copy()
@@ -314,24 +258,10 @@ def figure8_min_spacing(center, ax, ay, rot, phase, z, box_lo, box_hi, samples: 
 
 
 def _sample_figure8(rng, start, max_speed, box_lo, box_hi, speed_range, min_spacing, tries: int = 200) -> TaskParams:
-    """All drones on one figure 8 at one altitude, phase-shifted along the path.
-
-    One layer, so no drone ever flies over another (Crazyflie downwash). The
-    loop size, orientation and centre are re-sampled until every pair of
-    targets stays at least `min_spacing` apart over a full lap; if that is
-    impossible (e.g. many drones, or region-limited drones), the most spread
-    out candidate found is used.
-
-    Slots on the loop are then assigned to drones by distance from their start
-    positions (Hungarian), so join paths do not cross.
-    """
     n = len(start)
     lo, hi = ARENA_LO + TARGET_MARGIN, ARENA_HI - TARGET_MARGIN
-    # With an even count, drones k and k + n/2 are half a lap apart and would hit
-    # the crossing point together, so spread the phases over n + 1 slots instead.
     slots = n if n % 2 else n + 1
     phase = 2 * np.pi * np.arange(n) / slots
-    # Altitude inside every drone's height band when the fleet allows it.
     z_lo = max(lo[2], float(box_lo[:, 2].max()) + TARGET_MARGIN)
     z_hi = min(hi[2], float(box_hi[:, 2].min()) - TARGET_MARGIN)
     if z_lo > z_hi:
@@ -357,13 +287,10 @@ def _sample_figure8(rng, start, max_speed, box_lo, box_hi, speed_range, min_spac
         if d >= min_spacing:
             break
     center, ax, ay, rot, z = best
-    # Path speed: a task parameter. Capped by the slowest drone so the formation
-    # stays phase-locked (parameter optimisation will own this choice later).
     v_des = min(rng.uniform(*speed_range), 0.8 * float(np.min(max_speed)))
     omega = v_des / np.sqrt(ax**2 + 4 * ay**2)
     base = np.column_stack([np.tile(center, (n, 1)), z])
     amp = np.tile([ax, ay], (n, 1))
-    # Where each slot is at t = 0, then the same assignment as for formations.
     slot_pos, _ = evaluate_targets(base, amp, 0.0, phase, np.float64(rot), 0.0,
                                    np.tile(ARENA_LO, (n, 1)), np.tile(ARENA_HI, (n, 1)))
     d = np.linalg.norm(start[:, None] - slot_pos[None], axis=-1)

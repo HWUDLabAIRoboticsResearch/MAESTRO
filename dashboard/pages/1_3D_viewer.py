@@ -1,4 +1,4 @@
-"""3D viewer: run a trained policy (or a baseline) on a chosen fleet and task and replay it in 3D."""
+"""Dashboard page that replays an episode in 3D for any run, fleet and task."""
 from __future__ import annotations
 
 import shutil
