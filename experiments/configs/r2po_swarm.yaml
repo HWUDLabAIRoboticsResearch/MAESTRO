@@ -31,7 +31,7 @@ env:
     intervention: 0.5
 
 r2po:
-  llm_model_name: ollama/gpt-oss:20b-cloud
+  llm_model_name: ollama/gpt-oss:20b
   features: compact
   iterations: 60
   warmup_episodes: 20
@@ -42,3 +42,4 @@ r2po:
   conservative_threshold: 55.0
   search_step_size: 0.5
   traj_stride: 10
+  ollama_num_ctx: 32768

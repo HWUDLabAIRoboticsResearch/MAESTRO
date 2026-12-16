@@ -121,7 +121,8 @@ def main():
         cfg["name"] = args.name
     train = train_one
     if cfg.get("algo", "ppo") == "r2po":
-        from controllers.r2po.train import train_one as train
+        from controllers.r2po.train import relaunch_utf8, train_one as train
+        relaunch_utf8()
     for seed in args.seed if args.seed else cfg.get("seeds", [0]):
         train(cfg, seed)
 

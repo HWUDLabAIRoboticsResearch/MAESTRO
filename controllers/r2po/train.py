@@ -9,9 +9,11 @@ import math
 import os
 import platform
 import random
+import subprocess
 import sys
 import time
 import types
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -31,7 +33,7 @@ SEARCH_TEMPLATE = "reflective_prompted_policy_optimization/templates/search_llm_
 CRITIC_TEMPLATE = "reflective_prompted_policy_optimization/templates/critic_llm_reflector_cont.j2"
 
 R2PO_DEFAULTS = {
-    "llm_model_name": "ollama/gpt-oss:20b-cloud",
+    "llm_model_name": "ollama/gpt-oss:20b",
     "features": "compact",
     "iterations": 60,
     "warmup_episodes": 20,
@@ -43,6 +45,7 @@ R2PO_DEFAULTS = {
     "search_step_size": 0.5,
     "traj_stride": 10,
     "attempts": 3,
+    "ollama_num_ctx": 32768,
 }
 
 
@@ -79,11 +82,39 @@ def check_llm(model: str):
         key = os.environ.get("OLLAMA_API_KEY")
         if "ollama.com" in base and not key:
             raise SystemExit("OLLAMA_BASE_URL points to Ollama cloud but OLLAMA_API_KEY is not set (add it to .env)")
-        req = urllib.request.Request(f"{base}/api/tags", headers={"Authorization": f"Bearer {key}"} if key else {})
+        name = model.split("/", 1)[1] if "/" in model else model.split(":", 1)[1]
+        body = json.dumps({"model": name, "messages": [{"role": "user", "content": "Reply OK"}],
+                           "stream": False, "options": {"num_predict": 4}}).encode()
+        headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
+        req = urllib.request.Request(f"{base}/api/chat", data=body, headers=headers)
         try:
-            urllib.request.urlopen(req, timeout=10).close()
+            urllib.request.urlopen(req, timeout=120).close()
+        except urllib.error.HTTPError as e:
+            raise SystemExit(f"Ollama at {base} refused model {name!r}: HTTP {e.code} {e.read().decode()[:300]}")
         except Exception as e:
             raise SystemExit(f"cannot reach Ollama at {base} ({e}); start Ollama or set OLLAMA_BASE_URL/OLLAMA_API_KEY")
+
+
+def patch_ollama(brain, num_ctx: int):
+    def query(temperature=0):
+        payload = {"model": brain.ollama_model_name, "messages": brain.llm_conversation, "stream": False,
+                   "options": {"temperature": temperature, "num_ctx": num_ctx}}
+        headers = {"Content-Type": "application/json"}
+        if brain.ollama_api_key:
+            headers["Authorization"] = f"Bearer {brain.ollama_api_key}"
+        req = urllib.request.Request(f"{brain.ollama_base_url}/api/chat", data=json.dumps(payload).encode(),
+                                     headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=900) as r:
+            out = json.loads(r.read().decode())
+        if "error" in out:
+            raise RuntimeError(out["error"])
+        used = int(out.get("prompt_eval_count") or 0)
+        print(f"[r2po] LLM call: {used} prompt tokens, {out.get('eval_count')} output tokens, "
+              f"{out.get('total_duration', 0) / 1e9:.0f} s", flush=True)
+        if used >= 0.95 * num_ctx:
+            print(f"[r2po] warning: prompt fills the {num_ctx}-token context, raise r2po.ollama_num_ctx", flush=True)
+        return out["message"]["content"]
+    brain._query_ollama = query
 
 
 class SwarmWorld:
@@ -249,6 +280,8 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
     agent.critic_llm_conservative_threshold = rc["conservative_threshold"]
     agent.max_iterations = int(rc["iterations"])
     agent.setup_swarm(env, features, stride, int(rc["eval_seed"]), int(rc["eval_episodes"]))
+    if getattr(agent.llm_brain, "model_group", None) == "ollama" and not mock:
+        patch_ollama(agent.llm_brain, int(rc["ollama_num_ctx"]))
     if mock:
         agent.llm_brain.query_llm = mock_llm(agent, agent.rank, np.random.default_rng(seed))
 
@@ -338,12 +371,18 @@ def _submodule_commit() -> str | None:
         return None
 
 
+def relaunch_utf8():
+    if not sys.flags.utf8_mode:
+        raise SystemExit(subprocess.call([sys.executable, "-X", "utf8", *sys.orig_argv[1:]]))
+
+
 def main():
+    relaunch_utf8()
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=Path, required=True)
     ap.add_argument("--seed", type=int, nargs="*")
     ap.add_argument("--iterations", type=int)
-    ap.add_argument("--llm", help="override r2po.llm_model_name, e.g. claude-sonnet-5-5, ollama/gpt-oss:20b-cloud, mock")
+    ap.add_argument("--llm", help="override r2po.llm_model_name, e.g. claude-sonnet-5-5, ollama/gpt-oss:20b, mock")
     args = ap.parse_args()
     cfg = yaml.safe_load(args.config.read_text())
     cfg["r2po"] = dict(cfg.get("r2po") or {})
