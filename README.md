@@ -1,6 +1,43 @@
 # MAESTRO
 Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Give a heterogeneous drone fleet a task in plain language, and MAESTRO picks a learned policy, tunes it to each robot's capabilities, and flies it.
 
+## Where we stand (20 December 2026)
+
+The collision filter, the R2PO trainer and the benchmark script behind these numbers are on the [`collision-avoidance`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance) branch and not yet in `main`.
+
+**Success with no collisions on unseen episodes**, in the point-mass simulator. Each seed flies 240 episodes: 2 fleets of 10 drones, 6 tasks, 20 episodes each. Every controller flies the same episodes.
+
+| Controller | Filter on: mean | Filter on: each seed | Final error (filter on) | Filter off: mean |
+| --- | --- | --- | --- | --- |
+| **PPO, trained with the filter** (`ppo_swarm_safe`) | **94.4%** | 93.8 / 95.0 / 94.6 | 2.9 cm | 43.9% |
+| R2PO, 120 iterations ¹ | 88.5% | 90.8 / 91.2 / 83.3 | 5.2 cm | 41.5% |
+| PPO, trained without the filter (`ppo_swarm_v2`) | 86.1% | 83.3 / 88.3 / 86.7 | 6.3 cm | 41.4% |
+| R2PO, 150 iterations | 85.7% | 90.8 / 73.8 / 92.5 | 8.9 cm | 37.8% |
+| Greedy (fly straight to the target) | 78.3% | n/a | 11.3 cm | 26.2% |
+| R2PO, 60 iterations | 70.3% | 87.9 / 34.2 / 88.8 | 10.1 cm | 29.7% |
+
+¹ Seed 2 stopped at iteration 56 of 120 when the LLM repeatedly returned no parameters; its best policy up to then is used.
+
+**By task** (filter on, mean of seeds):
+
+| Task | PPO (`ppo_swarm_safe`) | R2PO, 120 it. | R2PO, 150 it. | Greedy |
+| --- | --- | --- | --- | --- |
+| formation | 100% | 100% | 100% | 100% |
+| rows swap | 100% | 100% | 99% | 100% |
+| pairs swap | 95% | 98% | 94% | 88% |
+| shuffle swap | 95% | 95% | 93% | 83% |
+| figure 8 | 79% | 48% | 63% | 65% |
+| antipodal swap | 98% | 90% | 64% | 35% |
+
+- **PPO trained with the filter is the best controller so far**, and the most consistent across seeds.
+- **The collision filter provides the safety.** With it on, no controller had a collision in this simulator. With it off, every controller succeeds in fewer than half of the episodes.
+- **R2PO is close but less reliable.** An LLM (`gpt-oss:20b`, run locally) tunes a 39-parameter linear policy. 7 of 9 runs beat greedy, but results range from 34% to 92.5%. Three seeds per setting are too few to say whether 150 iterations differ from 120.
+- **Figure 8 is the weakest task for PPO**, and one of the two weakest for R2PO.
+
+**On Crazyflie dynamics (PyBullet)**, filter on, 60 episodes per controller: the three `ppo_swarm_safe` seeds score 91.7%, 86.7% and 76.7%, against 63.3% for greedy. Collisions are rare here but not zero. R2PO has not been tested in PyBullet yet, and nothing has been flown on hardware.
+
+Raw results: [`benchmark_final.csv`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/blob/collision-avoidance/experiments/benchmark_final.csv) (PPO and greedy), [`experiments/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments) (`benchmark_r2po_*.csv`, `benchmark_pybullet_*.csv`).
+
 ## Setup (Windows, PowerShell)
 
 Everything goes into a project-local virtual environment, so the system Python is never touched.
