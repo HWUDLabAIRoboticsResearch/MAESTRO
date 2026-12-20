@@ -46,6 +46,8 @@ R2PO_DEFAULTS = {
     "traj_stride": 10,
     "attempts": 3,
     "ollama_num_ctx": 32768,
+    "ollama_num_predict": 12288,
+    "retry_temperature_step": 0.4,
 }
 
 
@@ -95,10 +97,20 @@ def check_llm(model: str):
             raise SystemExit(f"cannot reach Ollama at {base} ({e}); start Ollama or set OLLAMA_BASE_URL/OLLAMA_API_KEY")
 
 
-def patch_ollama(brain, num_ctx: int):
+class LLMCapError(RuntimeError):
+    pass
+
+
+def patch_ollama(brain, num_ctx: int, num_predict: int, temp_step: float):
+    brain.base_temperature = brain.retry_temperature = 0.0
+    is_rate_limit, retry_delay = brain._is_rate_limit_error, brain._extract_retry_delay_seconds
+    brain._is_rate_limit_error = lambda e: isinstance(e, LLMCapError) or is_rate_limit(e)
+    brain._extract_retry_delay_seconds = lambda e: 1 if isinstance(e, LLMCapError) else retry_delay(e)
+
     def query(temperature=0):
+        temperature = max(temperature, brain.retry_temperature)
         payload = {"model": brain.ollama_model_name, "messages": brain.llm_conversation, "stream": False,
-                   "options": {"temperature": temperature, "num_ctx": num_ctx}}
+                   "options": {"temperature": temperature, "num_ctx": num_ctx, "num_predict": num_predict}}
         headers = {"Content-Type": "application/json"}
         if brain.ollama_api_key:
             headers["Authorization"] = f"Bearer {brain.ollama_api_key}"
@@ -113,6 +125,11 @@ def patch_ollama(brain, num_ctx: int):
               f"{out.get('total_duration', 0) / 1e9:.0f} s", flush=True)
         if used >= 0.95 * num_ctx:
             print(f"[r2po] warning: prompt fills the {num_ctx}-token context, raise r2po.ollama_num_ctx", flush=True)
+        if out.get("done_reason") == "length":
+            brain.retry_temperature = min(1.0, max(temperature, brain.retry_temperature) + temp_step)
+            raise LLMCapError(f"LLM answer hit the {num_predict}-token cap (r2po.ollama_num_predict), "
+                              f"retrying at temperature {brain.retry_temperature:.1f}")
+        brain.retry_temperature = brain.base_temperature
         return out["message"]["content"]
     brain._query_ollama = query
 
@@ -281,7 +298,8 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
     agent.max_iterations = int(rc["iterations"])
     agent.setup_swarm(env, features, stride, int(rc["eval_seed"]), int(rc["eval_episodes"]))
     if getattr(agent.llm_brain, "model_group", None) == "ollama" and not mock:
-        patch_ollama(agent.llm_brain, int(rc["ollama_num_ctx"]))
+        patch_ollama(agent.llm_brain, int(rc["ollama_num_ctx"]), int(rc["ollama_num_predict"]),
+                     float(rc["retry_temperature_step"]))
     if mock:
         agent.llm_brain.query_llm = mock_llm(agent, agent.rank, np.random.default_rng(seed))
 
@@ -316,6 +334,8 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
         api_before = agent.api_call_time
         for attempt in range(int(rc["attempts"])):
             agent.rollout_metrics = []
+            agent.llm_brain.base_temperature = agent.llm_brain.retry_temperature = \
+                float(rc["retry_temperature_step"]) * attempt
             try:
                 agent.train_policy(world, str(it_dir))
                 break
