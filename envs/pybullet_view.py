@@ -53,7 +53,8 @@ def model_steps(run: Path, f: Path) -> str:
 
 def run_algo(run: Path) -> str:
     try:
-        return str(yaml.safe_load((run / "config.yaml").read_text()).get("algo", "ppo")).upper()
+        algo = str(yaml.safe_load((run / "config.yaml").read_text()).get("algo", "ppo"))
+        return {"ppo_residual": "PPO+R2PO"}.get(algo, algo.upper())
     except (OSError, ValueError):
         return "PPO"
 

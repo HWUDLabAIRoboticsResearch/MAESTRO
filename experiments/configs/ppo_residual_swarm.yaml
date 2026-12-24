@@ -1,0 +1,69 @@
+# PPO learning a residual on top of a frozen R2PO policy: action = clip(R2PO(obs) + PPO(obs)).
+# Everything else matches ppo_swarm_safe.yaml, so the two can be compared at equal timesteps.
+# The residual starts at zero (the swarm first flies exactly the R2PO policy) and the actor stays frozen
+# for critic_warmup_rollouts so the value function is trained before PPO changes the policy.
+name: ppo_residual_swarm
+algo: ppo_residual
+
+residual:
+  base: experiments/runs/<r2po run>/best_model.json
+  critic_warmup_rollouts: 10
+
+seeds: [0, 1, 2]
+total_timesteps: 30000000
+n_worlds: 16
+
+env:
+  n_drones: 10
+  dt: 0.1
+  episode_seconds: 20.0
+  k_neighbours: 4
+  constraint_randomization: true
+  p_heterogeneous: 0.6
+  tasks: {formation: 0.3, figure8: 0.3, swap: 0.4}
+  collision_filter:
+    enabled: true
+    d_safe: 0.25        # m horizontal; 0.5 m vertical with z_scale 2 (downwash)
+    z_scale: 2.0
+    gamma: 3.0
+    lookahead: 0.25
+    deadlock_bias: 0.1
+    iters: 8
+  downwash:
+    enabled: true
+  replay:
+    prob: 0.2
+    size: 256
+  curriculum:
+    swap_active: [[0.0, 4], [0.4, 10]]
+  reward:
+    collision: 2.0
+    proximity: 0.5
+    intervention: 0.5
+
+ppo:
+  learning_rate: 3.0e-4
+  lr_schedule: linear
+  n_steps: 256
+  batch_size: 8192
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  target_kl: 0.03
+  device: cpu
+  policy_kwargs:
+    net_arch: {pi: [256, 256], vf: [256, 256]}
+    activation_fn: tanh
+    log_std_init: -0.5
+
+eval:
+  every_rollouts: 10
+  episodes: 2
+  fleets: [homogeneous_10, mixed_10]
+  tasks: [formation, figure8, swap]
+
+checkpoint_every_rollouts: 50

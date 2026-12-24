@@ -17,11 +17,11 @@ from policies.loader import find_policy_file, load_policy_file
 class Actor(torch.nn.Module):
     def __init__(self, policy):
         super().__init__()
-        self.features = policy.mlp_extractor.policy_net
+        self.extractor = policy.mlp_extractor
         self.action_net = policy.action_net
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
-        return torch.clamp(self.action_net(self.features(obs)), -1.0, 1.0)
+        return torch.clamp(self.action_net(self.extractor.forward_actor(obs)), -1.0, 1.0)
 
 
 class LinearActor(torch.nn.Module):

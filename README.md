@@ -66,6 +66,17 @@ Pick the swap in the config with `algo: r2po` (see `experiments/configs/r2po_swa
 
 R2PO runs write the same `config.yaml`, `status.json` and `progress.csv` as PPO runs (with an extra **R2PO** tab in the dashboard), save `best_model.json`, `latest_model.json` and `model_final.json`, and keep every prompt and LLM answer under `r2po/iteration_*/`. The benchmark, 3D viewer, dashboard and `export_policy` accept PPO and R2PO runs alike.
 
+## Train PPO on top of R2PO (residual)
+
+`algo: ppo_residual` keeps a trained R2PO policy frozen and has PPO learn a correction on top of it: every command is `clip(R2PO(obs) + PPO(obs))`. The correction starts at zero, so training begins from the R2PO policy instead of from random behaviour, and the actor stays frozen for the first `residual.critic_warmup_rollouts` rollouts (10 by default) while the value function catches up. All other settings match `ppo_swarm_safe.yaml`, so the two can be compared at equal timesteps.
+
+```powershell
+# --base is an R2PO run folder (its best_model.json is used) or a .json policy file
+.\.venv\Scripts\python.exe -m policies.train_ppo --config experiments/configs/ppo_residual_swarm.yaml --base experiments/runs/<r2po run>
+```
+
+The run saves a copy of the base policy as `base_policy.json`. The saved `.zip` models contain the base, so the benchmark, viewers, dashboard and `export_policy` treat them like any PPO run.
+
 ## Dashboard
 
 ```powershell
@@ -151,7 +162,7 @@ Things these sources use that MAESTRO does not have yet:
 envs/          point-mass swarm simulator (batched), SB3 adapter, single-world env, PyBullet backend and 3D viewer
 tasks/         task targets: formations (circle, line, grid, triangle, scatter), figure 8, swaps
 robots/        capability profiles, mock fleets, constraint sampling
-policies/      PPO training, callbacks, benchmark, policy loading and export
+policies/      PPO training (plain and residual on R2PO), callbacks, benchmark, policy loading and export
 controllers/   action -> velocity setpoint, box and collision filters (shared with hardware); r2po/ R2PO trainer and linear policy
 dashboard/     Streamlit training dashboard
 experiments/   configs and runs

@@ -5,6 +5,7 @@ import argparse
 import copy
 import json
 import platform
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -49,14 +50,28 @@ def build_model(cfg: dict, env, seed: int, run_dir: Path) -> PPO:
     if isinstance(pk.get("activation_fn"), str):
         pk["activation_fn"] = ACTIVATIONS[pk["activation_fn"]]
     device = p.pop("device", "cpu")
-    return PPO("MlpPolicy", env, learning_rate=learning_rate, policy_kwargs=pk, seed=seed,
+    policy = "MlpPolicy"
+    if cfg.get("algo") == "ppo_residual":
+        from policies.residual import ResidualPolicy, base_policy_kwargs
+        policy, pk = ResidualPolicy, {**pk, **base_policy_kwargs(ROOT / cfg["residual"]["base"])}
+    return PPO(policy, env, learning_rate=learning_rate, policy_kwargs=pk, seed=seed,
                device=device, verbose=0, **p)
+
+
+def residual_callbacks(cfg: dict) -> list:
+    if cfg.get("algo") != "ppo_residual":
+        return []
+    from policies.residual import CriticWarmupCallback
+    return [CriticWarmupCallback(cfg["residual"].get("critic_warmup_rollouts", 10))]
 
 
 def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     run_dir = RUNS_DIR / f"{stamp}_{run_name or cfg['name']}_s{seed}"
     run_dir.mkdir(parents=True)
+    if cfg.get("algo") == "ppo_residual":
+        base = ROOT / cfg["residual"]["base"]
+        shutil.copy(base / "best_model.json" if base.is_dir() else base, run_dir / "base_policy.json")
     cfg = {**cfg, "seed": seed, "env": merge_env_config(cfg.get("env"))}
     (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
     (run_dir / "meta.json").write_text(json.dumps({
@@ -78,6 +93,7 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
         SwarmMetricsCallback(run_dir, total),
         CurriculumCallback(total),
         LatestModelCallback(run_dir, cfg.get("latest_every_rollouts", 5)),
+        *residual_callbacks(cfg),
         EvalTrajectoryCallback(run_dir, cfg["env"], ev.get("every_rollouts", 10),
                                ev.get("fleets", ["homogeneous_10"]),
                                ev.get("tasks", ["formation", "figure8", "swap"]), ev.get("episodes", 2)),
@@ -110,6 +126,7 @@ def main():
     ap.add_argument("--name", help="override the run name")
     ap.add_argument("--total-timesteps", type=int)
     ap.add_argument("--device", help="cpu | cuda | auto")
+    ap.add_argument("--base", help="R2PO run folder or best_model.json for algo: ppo_residual")
     args = ap.parse_args()
 
     cfg = yaml.safe_load(Path(args.config).read_text())
@@ -119,6 +136,8 @@ def main():
         cfg.setdefault("ppo", {})["device"] = args.device
     if args.name:
         cfg["name"] = args.name
+    if args.base:
+        cfg.setdefault("residual", {})["base"] = args.base
     train = train_one
     if cfg.get("algo", "ppo") == "r2po":
         from controllers.r2po.train import relaunch_utf8, train_one as train
