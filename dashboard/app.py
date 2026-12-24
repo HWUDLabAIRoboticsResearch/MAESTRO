@@ -239,7 +239,7 @@ def status_cards():
 
 
 def trajectories_tab():
-    run = by_name[st.selectbox("Run", selected, format_func=lambda n: short_label(by_name[n]), key="traj_run")]
+    run = by_name[st.selectbox("Run", [r.name for r in sel_runs], format_func=lambda n: short_label(by_name[n]), key="traj_run")]
     idx = list_trajectories(run.path)
     if idx.empty:
         st.info("No evaluation trajectories saved for this run yet.")
@@ -343,10 +343,15 @@ def export_tab(dfs: dict):
 
 def main_body():
     fresh = {r.name: r for r in list_runs()}
+    gone = [n for n in selected if n not in fresh]
+    if gone:
+        st.warning(f"Run folder deleted, deselect it in the sidebar: {', '.join(gone)}")
     for n in selected:
         if n in fresh:
             by_name[n] = fresh[n]
-    sel_runs[:] = [by_name[n] for n in selected]
+    sel_runs[:] = [by_name[n] for n in selected if n in fresh]
+    if not sel_runs:
+        return
     dfs = {r.name: progress_df(r) for r in sel_runs}
 
     status_cards()
