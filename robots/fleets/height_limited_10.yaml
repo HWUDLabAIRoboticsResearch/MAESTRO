@@ -1,4 +1,3 @@
-# Mock fleet: height_limited_10. URIs follow the lab Crazyflie numbering; edit to match the radios.
 name: height_limited_10
 drones:
   - {id: cf01, uri: "radio://0/80/2M/E7E7E7E701", profile: low_ceiling}

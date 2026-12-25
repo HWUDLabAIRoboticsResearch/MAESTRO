@@ -1,4 +1,3 @@
-"""Turns policy actions into safe velocity setpoints (speed cap, box limits, pairwise collision filter); shared by sim and hardware."""
 from __future__ import annotations
 
 import numpy as np

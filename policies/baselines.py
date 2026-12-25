@@ -1,4 +1,3 @@
-"""Hand-written greedy controller used as the baseline."""
 import numpy as np
 
 REL_TARGET = slice(6, 9)

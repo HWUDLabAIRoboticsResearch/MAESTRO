@@ -1,4 +1,3 @@
-"""Plotly and matplotlib figures for the dashboard and exported reports."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,12 +5,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402
-import numpy as np  # noqa: E402
-import plotly.graph_objects as go  # noqa: E402
+import matplotlib.pyplot as plt
+import matplotlib.ticker
+import numpy as np
+import plotly.graph_objects as go
 
-from envs.arena import ARENA_HI, ARENA_LO  # noqa: E402
+from envs.arena import ARENA_HI, ARENA_LO
 
 PALETTE = {
     "light": {

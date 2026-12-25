@@ -1,4 +1,3 @@
-"""Streamlit training dashboard: live learning curves, per-fleet results, trajectories and figure export."""
 from __future__ import annotations
 
 import io
@@ -12,14 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import streamlit as st  # noqa: E402
+import numpy as np
+import pandas as pd
+import streamlit as st
 
-from dashboard.data import (  # noqa: E402
+from dashboard.data import (
     RUNS_DIR, X_AXES, aggregate, ema, list_runs, list_trajectories, load_progress, load_trajectory,
 )
-from dashboard.plots import (  # noqa: E402
+from dashboard.plots import (
     METRIC_GROUPS, MAX_SERIES, line_chart, metric_title, plotly_config, save_line_figure,
     save_trajectory_figure, trajectory_figure,
 )

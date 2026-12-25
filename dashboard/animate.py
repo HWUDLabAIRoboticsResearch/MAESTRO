@@ -1,4 +1,3 @@
-"""Renders a recorded episode as an animated 3D GIF."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,12 +5,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter
 
-from dashboard.plots import PALETTE  # noqa: E402
-from envs.arena import ARENA_HI, ARENA_LO, COLLISION_DIST  # noqa: E402
+from dashboard.plots import PALETTE
+from envs.arena import ARENA_HI, ARENA_LO, COLLISION_DIST
 
 
 def render_animation(tr: dict, path: Path, fps: float | None = None, stride: int = 2, tail_s: float = 3.0,

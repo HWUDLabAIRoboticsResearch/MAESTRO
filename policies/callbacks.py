@@ -1,4 +1,3 @@
-"""Training callbacks: swarm metrics, curriculum, eval trajectories, status file and live checkpoints."""
 from __future__ import annotations
 
 import json

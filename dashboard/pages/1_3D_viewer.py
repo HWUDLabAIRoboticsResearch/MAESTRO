@@ -1,4 +1,3 @@
-"""Dashboard page that replays an episode in 3D for any run, fleet and task."""
 from __future__ import annotations
 
 import shutil
@@ -10,18 +9,18 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import streamlit as st  # noqa: E402
-import yaml  # noqa: E402
+import numpy as np
+import pandas as pd
+import streamlit as st
+import yaml
 
-from dashboard.data import list_runs, list_trajectories, load_trajectory  # noqa: E402
-from dashboard.plots import trajectory_3d_figure  # noqa: E402
-from envs.swarm_env import SwarmEnv, rollout  # noqa: E402
-from policies.baselines import greedy_tracking  # noqa: E402
-from policies.loader import find_policy_file, load_policy_file  # noqa: E402
-from robots.capabilities import FLEETS_DIR, fleet_constraints  # noqa: E402
-from tasks.targets import SHAPES, SWAP_VARIANTS, TASK_KINDS  # noqa: E402
+from dashboard.data import list_runs, list_trajectories, load_trajectory
+from dashboard.plots import trajectory_3d_figure
+from envs.swarm_env import SwarmEnv, rollout
+from policies.baselines import greedy_tracking
+from policies.loader import find_policy_file, load_policy_file
+from robots.capabilities import FLEETS_DIR, fleet_constraints
+from tasks.targets import SHAPES, SWAP_VARIANTS, TASK_KINDS
 
 st.set_page_config(page_title="MAESTRO 3D viewer", layout="wide")
 RANDOM_FLEET = "random (training distribution)"

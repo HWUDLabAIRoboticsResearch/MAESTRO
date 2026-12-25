@@ -1,4 +1,3 @@
-"""Stable-Baselines3 VecEnv that treats every drone in every world as one agent."""
 from __future__ import annotations
 
 import time

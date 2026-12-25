@@ -1,4 +1,3 @@
-"""Crazyflie rigid-body backend (gym-pybullet-drones) with the same observations, filters and metrics as the point-mass sim."""
 from __future__ import annotations
 
 import os

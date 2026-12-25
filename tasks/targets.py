@@ -1,4 +1,3 @@
-"""Task targets: formations, figure 8 and position swaps."""
 from __future__ import annotations
 
 from dataclasses import dataclass

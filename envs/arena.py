@@ -1,4 +1,3 @@
-"""Lighthouse arena bounds and distance thresholds shared by the simulators."""
 import numpy as np
 
 ARENA_LO = np.array([-1.05, -1.20, 0.30])

@@ -1,4 +1,3 @@
-"""Loads a trained swarm policy from a run folder, whether it was trained with PPO or R2PO."""
 from __future__ import annotations
 
 from pathlib import Path

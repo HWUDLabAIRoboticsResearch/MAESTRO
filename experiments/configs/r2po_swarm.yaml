@@ -1,6 +1,3 @@
-# R2PO instead of PPO: an LLM proposes and revises a linear policy shared by all drones.
-# Same environment as ppo_swarm_safe.yaml (collision filter and downwash on), without replay and curriculum.
-# Needs an LLM: set the key for r2po.llm_model_name in .env (see README), or use "mock" to test offline.
 name: r2po_swarm
 algo: r2po
 seeds: [0, 1, 2]

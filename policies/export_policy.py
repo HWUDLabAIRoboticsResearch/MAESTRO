@@ -1,4 +1,3 @@
-"""Exports a trained actor to TorchScript with its config and observation/action spec."""
 from __future__ import annotations
 
 import argparse

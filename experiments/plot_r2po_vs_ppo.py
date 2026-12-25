@@ -1,4 +1,3 @@
-"""Figures comparing R2PO runs with PPO (stored benchmark) and the greedy baseline: learning curves, overall and per-task success."""
 import argparse
 from pathlib import Path
 

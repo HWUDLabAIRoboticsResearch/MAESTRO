@@ -1,4 +1,3 @@
-"""Single-world swarm environment used for evaluation and recording episodes."""
 from __future__ import annotations
 
 import numpy as np

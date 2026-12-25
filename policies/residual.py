@@ -1,4 +1,3 @@
-"""PPO policy that learns a residual on top of a frozen R2PO linear policy: action = clip(base(obs) + residual(obs))."""
 from __future__ import annotations
 
 from pathlib import Path

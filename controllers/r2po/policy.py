@@ -1,4 +1,3 @@
-"""Shared linear swarm policy optimised by R2PO, applied to every drone's observation."""
 from __future__ import annotations
 
 import json

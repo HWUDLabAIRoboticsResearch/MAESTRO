@@ -1,4 +1,3 @@
-"""Opens a PyBullet 3D window and flies a run's policy, following its newest checkpoint while it trains."""
 from __future__ import annotations
 
 import argparse
@@ -107,7 +106,7 @@ class Scene:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description="Open a PyBullet 3D window and fly a run's policy, following its newest checkpoint while it trains.", formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", type=Path, help="run folder (default: the most recently updated run)")
     ap.add_argument("--model", default="follow", help="follow | best_model | model_final")
     ap.add_argument("--controller", choices=["policy", "ppo", "greedy"], default="policy",

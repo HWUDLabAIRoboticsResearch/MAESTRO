@@ -1,9 +1,7 @@
-# PPO with a shared policy over a 10-drone heterogeneous swarm.
-# Timesteps count agent-steps: one control step of one drone = 1 timestep.
 name: ppo_swarm
 seeds: [0, 1, 2]
 total_timesteps: 30000000
-n_worlds: 16                  # parallel simulated worlds -> 16 x 10 = 160 agents
+n_worlds: 16
 
 env:
   n_drones: 10
@@ -13,15 +11,14 @@ env:
   constraint_randomization: true
   p_heterogeneous: 0.6
   tasks: {formation: 0.4, figure8: 0.3, swap: 0.3}
-  # reward weights; see envs/swarm_core.py DEFAULT_REWARD for the full list
   reward:
     collision: 2.0
     proximity: 0.5
 
 ppo:
   learning_rate: 3.0e-4
-  lr_schedule: linear         # constant | linear
-  n_steps: 256                # per agent -> 40960 samples per rollout
+  lr_schedule: linear
+  n_steps: 256
   batch_size: 8192
   n_epochs: 10
   gamma: 0.99
@@ -39,7 +36,7 @@ ppo:
 
 eval:
   every_rollouts: 10
-  episodes: 2                 # per fleet x task
+  episodes: 2
   fleets: [homogeneous_10, mixed_10]
   tasks: [formation, figure8, swap]
 
