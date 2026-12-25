@@ -1,42 +1,99 @@
 # MAESTRO
 Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Give a heterogeneous drone fleet a task in plain language, and MAESTRO picks a learned policy, tunes it to each robot's capabilities, and flies it.
 
-## Where we stand (20 December 2026)
+## Where we stand (25 December 2026)
 
-The collision filter, the R2PO trainer and the benchmark script behind these numbers are on the [`collision-avoidance`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance) branch and not yet in `main`.
+The collision filter, the trainers and the benchmark script behind these numbers are on the [`collision-avoidance`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance) branch and not yet in `main`.
 
-**Success with no collisions on unseen episodes**, in the point-mass simulator. Each seed flies 240 episodes: 2 fleets of 10 drones, 6 tasks, 20 episodes each. Every controller flies the same episodes.
+**Success with no collisions on unseen episodes**, in the point-mass simulator. Each seed flies 240 episodes: 2 fleets of 10 drones, 6 tasks, 20 episodes each. Every controller flies the same episodes. Drones closer than 0.15 m count as a collision.
 
-| Controller | Filter on: mean | Filter on: each seed | Final error (filter on) | Filter off: mean |
-| --- | --- | --- | --- | --- |
-| **PPO, trained with the filter** (`ppo_swarm_safe`) | **94.4%** | 93.8 / 95.0 / 94.6 | 2.9 cm | 43.9% |
-| R2PO, 120 iterations ¹ | 88.5% | 90.8 / 91.2 / 83.3 | 5.2 cm | 41.5% |
-| PPO, trained without the filter (`ppo_swarm_v2`) | 86.1% | 83.3 / 88.3 / 86.7 | 6.3 cm | 41.4% |
-| R2PO, 150 iterations | 85.7% | 90.8 / 73.8 / 92.5 | 8.9 cm | 37.8% |
-| Greedy (fly straight to the target) | 78.3% | n/a | 11.3 cm | 26.2% |
-| R2PO, 60 iterations | 70.3% | 87.9 / 34.2 / 88.8 | 10.1 cm | 29.7% |
+| Controller | Filter on: mean | Filter on: each seed | Final error (filter on) | Closest approach (filter on, worst episode) | Filter off: mean | Collisions per episode (filter off) |
+| --- | --- | --- | --- | --- | --- | --- |
+| **PPO + LLM-tuned adapter** (`adapter_tune`) ² | **99.9%** | 100.0 / 99.6 / 100.0 | 1.8 cm | 0.18 m | 43.6% | 2.59 |
+| PPO + random-search adapter ² | 99.9% | 99.6 / 100.0 / 100.0 | 2.6 cm | 0.16 m | 49.9% | 2.16 |
+| PPO + LLM filter settings only ² | 98.8% | 99.2 / 98.3 / 98.8 | 2.2 cm | 0.19 m | n/a ³ | n/a ³ |
+| PPO + random-search filter settings only ² | 98.8% | 100.0 / 97.5 / 98.8 | 1.8 cm | 0.14 m | n/a ³ | n/a ³ |
+| PPO + random-search command adjustments only ² | 98.5% | 98.3 / 98.3 / 98.8 | 3.0 cm | 0.19 m | 49.9% | 2.16 |
+| PPO + LLM command adjustments only ² | 97.2% | 97.5 / 96.7 / 97.5 | 2.6 cm | 0.19 m | 43.6% | 2.59 |
+| Greedy + LLM filter settings | 95.8% | n/a | 4.2 cm | 0.18 m | 26.2% | 6.44 |
+| Shield distillation without imitation (`ppo_shield_nodistill`) | 94.6% | 96.2 / 94.6 / 92.9 | 3.0 cm | 0.19 m | 37.5% | 3.56 |
+| PPO, trained with the filter (`ppo_swarm_safe`), first 3 seeds | 94.4% | 93.8 / 95.0 / 94.6 | 2.9 cm | 0.18 m | 43.9% | 2.99 |
+| PPO, trained with the filter, second 3 seeds, final model ⁴ | 94.2% | 96.2 / 92.9 / 93.3 | 3.1 cm | 0.18 m | 38.7% | 3.41 |
+| PPO, trained with the filter, second 3 seeds, best model ⁴ | 93.9% | 96.2 / 92.9 / 92.5 | 3.2 cm | 0.19 m | 38.3% | 3.47 |
+| Filter faded out during training (`ppo_safe_fade`), 1 seed | 93.3% | 93.3 | 2.8 cm | 0.19 m | 36.7% | 3.83 |
+| Filter off in half the training episodes (`ppo_safe_mixed`) | 93.2% | 93.3 / 94.6 / 91.7 | 3.0 cm | 0.17 m | 41.0% | 3.28 |
+| Residual PPO on the best R2PO policy (`ppo_residual_swarm`) | 92.9% | 93.8 / 92.1 / 92.9 | 3.7 cm | 0.19 m | 45.4% | 1.57 |
+| Shield distillation, real conflicts only (`ppo_shield_conflict`) | 92.5% | 93.3 / 92.5 / 91.7 | 4.0 cm | 0.20 m | 42.6% | 1.87 |
+| Shield distillation, unfiltered episodes only (`ppo_shield_offonly`) | 92.2% | 92.5 / 91.7 / 92.5 | 3.8 cm | 0.19 m | 47.2% | 2.30 |
+| Greedy + random-search filter settings | 91.7% | n/a | 2.8 cm | 0.12 m | 26.2% | 6.44 |
+| Shield distillation (`ppo_shield`) | 91.0% | 90.8 / 92.1 / 90.0 | 4.8 cm | 0.20 m | 42.9% | 1.73 |
+| R2PO, high reasoning, 120 iterations, 1 seed | 89.6% | 89.6 | 5.0 cm | 0.19 m | 45.4% | 1.82 |
+| R2PO, 120 iterations ¹ | 88.5% | 90.8 / 91.2 / 83.3 | 5.2 cm | 0.18 m | 41.5% | 1.91 |
+| PPO, trained without the filter (`ppo_swarm_v2`) | 86.1% | 83.3 / 88.3 / 86.7 | 6.3 cm | 0.17 m | 41.4% | 3.20 |
+| R2PO, 150 iterations | 85.7% | 90.8 / 73.8 / 92.5 | 8.9 cm | 0.16 m | 37.8% | 3.66 |
+| Greedy (fly straight to the target) | 78.3% | n/a | 11.3 cm | 0.17 m | 26.2% | 6.44 |
+| R2PO, 60 iterations | 70.3% | 87.9 / 34.2 / 88.8 | 10.1 cm | 0.16 m | 29.7% | 2.68 |
 
 ¹ Seed 2 stopped at iteration 56 of 120 when the LLM repeatedly returned no parameters; its best policy up to then is used.
 
+² Settings tuned around seed 0 of the second 3 PPO seeds (final model) only, then applied unchanged to seeds 1 and 2. The search scored settings on separate validation episodes, not on these test episodes.
+
+³ Filter settings do nothing with the filter off, so these match plain PPO.
+
+⁴ Three more seeds trained with the same `ppo_swarm_safe` config. The adapters and the shield distillation runs start from these.
+
 **By task** (filter on, mean of seeds):
 
-| Task | PPO (`ppo_swarm_safe`) | R2PO, 120 it. | R2PO, 150 it. | Greedy |
-| --- | --- | --- | --- | --- |
-| formation | 100% | 100% | 100% | 100% |
-| rows swap | 100% | 100% | 99% | 100% |
-| pairs swap | 95% | 98% | 94% | 88% |
-| shuffle swap | 95% | 95% | 93% | 83% |
-| figure 8 | 79% | 48% | 63% | 65% |
-| antipodal swap | 98% | 90% | 64% | 35% |
+| Controller | formation | rows swap | pairs swap | shuffle swap | figure 8 | antipodal swap |
+| --- | --- | --- | --- | --- | --- | --- |
+| **PPO + LLM-tuned adapter** (`adapter_tune`) | 100% | 100% | 100% | 100% | 100% | 99% |
+| PPO + random-search adapter | 100% | 100% | 100% | 100% | 100% | 99% |
+| PPO + LLM filter settings only | 100% | 100% | 99% | 98% | 96% | 100% |
+| PPO + random-search filter settings only | 100% | 100% | 98% | 100% | 98% | 97% |
+| PPO + random-search command adjustments only | 100% | 100% | 100% | 100% | 91% | 100% |
+| PPO + LLM command adjustments only | 100% | 100% | 100% | 99% | 87% | 98% |
+| Greedy + LLM filter settings | 100% | 100% | 100% | 98% | 92% | 85% |
+| Shield distillation without imitation (`ppo_shield_nodistill`) | 100% | 100% | 99% | 94% | 77% | 98% |
+| PPO, trained with the filter (`ppo_swarm_safe`), first 3 seeds | 100% | 100% | 95% | 95% | 79% | 98% |
+| PPO, trained with the filter, second 3 seeds, final model | 100% | 100% | 98% | 97% | 76% | 95% |
+| PPO, trained with the filter, second 3 seeds, best model | 100% | 100% | 98% | 93% | 76% | 97% |
+| Filter faded out during training (`ppo_safe_fade`), 1 seed | 100% | 100% | 100% | 95% | 68% | 98% |
+| Filter off in half the training episodes (`ppo_safe_mixed`) | 100% | 100% | 98% | 95% | 70% | 97% |
+| Residual PPO on the best R2PO policy (`ppo_residual_swarm`) | 100% | 100% | 100% | 98% | 68% | 92% |
+| Shield distillation, real conflicts only (`ppo_shield_conflict`) | 100% | 100% | 98% | 100% | 57% | 100% |
+| Shield distillation, unfiltered episodes only (`ppo_shield_offonly`) | 100% | 100% | 98% | 99% | 59% | 97% |
+| Greedy + random-search filter settings | 100% | 95% | 80% | 88% | 92% | 95% |
+| Shield distillation (`ppo_shield`) | 100% | 100% | 98% | 98% | 50% | 100% |
+| R2PO, high reasoning, 120 iterations, 1 seed | 100% | 100% | 92% | 92% | 65% | 88% |
+| R2PO, 120 iterations | 100% | 100% | 98% | 95% | 48% | 90% |
+| PPO, trained without the filter (`ppo_swarm_v2`) | 100% | 100% | 94% | 91% | 66% | 66% |
+| R2PO, 150 iterations | 100% | 99% | 94% | 93% | 63% | 64% |
+| Greedy (fly straight to the target) | 100% | 100% | 88% | 82% | 65% | 35% |
+| R2PO, 60 iterations | 84% | 84% | 68% | 62% | 40% | 82% |
 
-- **PPO trained with the filter is the best controller so far**, and the most consistent across seeds.
-- **The collision filter provides the safety.** With it on, no controller had a collision in this simulator. With it off, every controller succeeds in fewer than half of the episodes.
-- **R2PO is close but less reliable.** An LLM (`gpt-oss:20b`, run locally) tunes a 39-parameter linear policy. 7 of 9 runs beat greedy, but results range from 34% to 92.5%. Three seeds per setting are too few to say whether 150 iterations differ from 120.
-- **Figure 8 is the weakest task for PPO**, and one of the two weakest for R2PO.
+- **The best result so far is a frozen PPO policy with an LLM-tuned run-time adapter: 99.9%.** `gpt-oss:20b`, run locally, proposed 9 settings over 12 rounds of 4: 5 command adjustments (speed, lead on a moving target, extra pull towards the target, and a push away from close neighbours with its radius) and 4 collision-filter settings. Each proposal was scored on 480 validation episodes. Nothing was retrained.
+- **Most of that gain comes from retuning the collision filter.** The LLM raised its braking strength γ from 3 to 10 and shortened its look-ahead from 0.25 s to 0.1 s. Those filter settings alone lift PPO to 98.8% and greedy from 78.3% to 95.8%, so the default filter was too cautious. Figure 8, the weakest task for every controller, goes from 76% to 100%.
+- **The LLM searched far more efficiently than random search, but random search also found it.** With the same budget, random search reached the same best score. Only 4 of its 48 trials scored 99% or more on validation, against 33 of 48 for the LLM. Random search's filter settings also let drones get too close: they collide in the filter-only and greedy rows (closest approach 0.12–0.14 m).
+- **PPO is the strongest trained controller.** A second set of three seeds with the same config scored 94.2%, matching the first set's 94.4% within seed noise.
+- **Training for safety without the filter trades away success with it.** Shield distillation (`policies/shield.py`) fine-tunes PPO for 15M steps to copy the collision filter's corrections, while the filter is switched off in a growing share of episodes. It halves collisions without the filter (3.4 to 1.7 per episode) and raises success without it to as much as 47%. But it loses 2–3 points with the filter on, almost all on figure 8. The same fine-tuning without the copying behaves like plain PPO, so the copying causes both effects. Simply switching the filter off in some training episodes (`ppo_safe_mixed`, `ppo_safe_fade`) changed nothing.
+- **R2PO does not match PPO.** An LLM tunes a 39-parameter linear policy. Single seeds range from 34% to 92.5%. High reasoning effort scored 89.6% on its one seed but took 12.8 hours, so it was stopped there. PPO trained on top of the best R2PO policy reached 92.9%, barely above that policy's own 92.5%.
+- **The filter provides the safety.** With the default filter settings, no PPO or R2PO controller collided in this simulator. With the filter off, no controller succeeds in more than half of the episodes.
+- **Tuning PPO's reward with an LLM was stopped after a noise check** (`policies/llm_tune.py`). Three 5M-step runs with identical settings scored 81.7%, 93.3% and 90.0% on validation, and their order did not match their 30M-step results, so short trials could not rank settings. It has no test benchmark.
 
-**On Crazyflie dynamics (PyBullet)**, filter on, 60 episodes per controller: the three `ppo_swarm_safe` seeds score 91.7%, 86.7% and 76.7%, against 63.3% for greedy. Collisions are rare here but not zero. R2PO has not been tested in PyBullet yet, and nothing has been flown on hardware.
+**On Crazyflie dynamics (PyBullet)**, filter on, 60 episodes per controller: the three `ppo_swarm_safe` seeds score 91.7%, 86.7% and 76.7%, against 63.3% for greedy. Collisions are rare here but not zero. Nothing else has been tested in PyBullet yet, and nothing has been flown on hardware.
 
-Raw results: [`benchmark_final.csv`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/blob/collision-avoidance/experiments/benchmark_final.csv) (PPO and greedy), [`experiments/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments) (`benchmark_r2po_*.csv`, `benchmark_pybullet_*.csv`).
+**Figures** are in [`experiments/figures/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures):
+
+| Folder | Contents |
+| --- | --- |
+| [`summary/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures/summary) | every row of the table above in one chart |
+| [`adapter_tune/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures/adapter_tune) | the tuned adapters against PPO, with the filter-only and command-only checks, and every search trial |
+| [`filter_independence/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures/filter_independence) | filter-off training and shield distillation against PPO |
+| [`ppo_residual/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures/ppo_residual) | residual PPO on R2PO against PPO and its R2PO base |
+| [`r2po_150it/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures/r2po_150it), [`r2po_gptoss_high_t04/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures/r2po_gptoss_high_t04) | R2PO training curves and benchmarks against PPO |
+| [`2026-11-23_meeting/`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments/figures/2026-11-23_meeting) | PPO and greedy figures and animations from the 23 November meeting |
+
+Raw results: [`experiments/benchmark_*.csv`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/tree/collision-avoidance/experiments), one file per run and seed. [`benchmark_final.csv`](https://github.com/HWUDLabAIRoboticsResearch/MAESTRO/blob/collision-avoidance/experiments/benchmark_final.csv) holds the original PPO and greedy runs.
 
 ## Setup (Windows, PowerShell)
 
