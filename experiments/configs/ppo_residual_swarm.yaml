@@ -1,7 +1,3 @@
-# PPO learning a residual on top of a frozen R2PO policy: action = clip(R2PO(obs) + PPO(obs)).
-# Everything else matches ppo_swarm_safe.yaml, so the two can be compared at equal timesteps.
-# The residual starts at zero (the swarm first flies exactly the R2PO policy) and the actor stays frozen
-# for critic_warmup_rollouts so the value function is trained before PPO changes the policy.
 name: ppo_residual_swarm
 algo: ppo_residual
 
@@ -23,7 +19,7 @@ env:
   tasks: {formation: 0.3, figure8: 0.3, swap: 0.4}
   collision_filter:
     enabled: true
-    d_safe: 0.25        # m horizontal; 0.5 m vertical with z_scale 2 (downwash)
+    d_safe: 0.25
     z_scale: 2.0
     gamma: 3.0
     lookahead: 0.25
@@ -58,7 +54,7 @@ ppo:
   policy_kwargs:
     net_arch: {pi: [256, 256], vf: [256, 256]}
     activation_fn: tanh
-    log_std_init: -0.5
+    log_std_init: -1.5
 
 eval:
   every_rollouts: 10

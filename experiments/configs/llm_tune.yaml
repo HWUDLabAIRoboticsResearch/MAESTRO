@@ -1,0 +1,40 @@
+name: llm_tune
+mode: llm
+base_config: experiments/configs/ppo_swarm_safe.yaml
+trial_timesteps: 5000000
+rounds: 10
+candidates: 3
+seed: 0
+baseline_seeds: [0, 1, 2]
+
+llm:
+  model: gpt-oss:20b
+  url: http://localhost:11434
+  num_ctx: 32768
+  num_predict: 16000
+  temperature: 0.4
+  attempts: 3
+
+eval:
+  model: model_final
+  fleets: [homogeneous_10, mixed_10]
+  episodes: 10
+  seed: 50000
+
+space:
+  env.reward.progress: {low: 0.0, high: 3.0, desc: "reward for closing the distance to the target"}
+  env.reward.distance: {low: 0.0, high: 2.0, desc: "penalty per metre of distance to the target"}
+  env.reward.precision: {low: 0.0, high: 3.0, desc: "bonus for being very close to the target"}
+  env.reward.precision_sigma: {low: 0.02, high: 0.3, desc: "width in metres of the precision bonus"}
+  env.reward.collision: {low: 0.0, high: 10.0, desc: "penalty for each step in contact with another drone"}
+  env.reward.proximity: {low: 0.0, high: 3.0, desc: "penalty for getting closer than safe_dist to the nearest drone"}
+  env.reward.safe_dist: {low: 0.2, high: 0.6, desc: "distance in metres where the proximity penalty starts (contact is 0.15 m)"}
+  env.reward.smooth: {low: 0.0, high: 0.5, desc: "penalty on the change in command between steps"}
+  env.reward.intervention: {low: 0.0, high: 3.0, desc: "penalty for how much the collision filter had to change the command"}
+  env.tasks.formation: {low: 0.05, high: 1.0, desc: "relative share of formation episodes in training"}
+  env.tasks.figure8: {low: 0.05, high: 1.0, desc: "relative share of figure-8 episodes in training"}
+  env.tasks.swap: {low: 0.05, high: 1.0, desc: "relative share of swap episodes in training"}
+  env.replay.prob: {low: 0.0, high: 0.5, desc: "share of episodes that replay the start of an earlier collision episode"}
+  ppo.learning_rate: {low: 1.0e-4, high: 1.0e-3, log: true, desc: "PPO learning rate, decays linearly to zero"}
+  ppo.ent_coef: {low: 0.0, high: 0.01, desc: "PPO entropy bonus"}
+  ppo.policy_kwargs.log_std_init: {low: -2.0, high: 0.0, desc: "initial log standard deviation of the exploration noise"}

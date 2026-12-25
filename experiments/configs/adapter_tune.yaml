@@ -1,0 +1,32 @@
+name: adapter_tune
+mode: llm
+policy: experiments/runs/2026-12-24_183858_ppo_swarm_safe_s0/model_final.zip
+rounds: 12
+candidates: 4
+seed: 0
+workers: 20
+
+llm:
+  model: gpt-oss:20b
+  url: http://localhost:11434
+  num_ctx: 32768
+  num_predict: 16000
+  temperature: 0.4
+  attempts: 3
+
+eval:
+  fleets: [homogeneous_10, mixed_10]
+  episodes: 40
+  seed: 30000
+  chunk: 10
+
+space:
+  adapter.speed: {low: 0.7, high: 1.5, desc: "multiplies the policy's command"}
+  adapter.lead: {low: 0.0, high: 1.0, desc: "adds this share of the target's velocity to the command"}
+  adapter.track: {low: 0.0, high: 2.0, desc: "adds this gain (1/s) times the position error to the target"}
+  adapter.sep: {low: 0.0, high: 1.0, desc: "strength of the push away from close neighbours"}
+  adapter.sep_radius: {low: 0.2, high: 0.6, desc: "distance in metres below which a neighbour pushes"}
+  filter.gamma: {low: 0.5, high: 10.0, log: true, desc: "how fast drones may close in near the safety distance"}
+  filter.lookahead: {low: 0.0, high: 0.6, desc: "seconds ahead the filter predicts positions"}
+  filter.d_safe: {low: 0.2, high: 0.35, desc: "distance in metres the filter keeps between drones"}
+  filter.deadlock_bias: {low: 0.0, high: 0.3, desc: "sideways nudge that helps drones slide past each other"}

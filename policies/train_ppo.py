@@ -1,4 +1,3 @@
-"""Trains the shared swarm policy with PPO from a YAML config."""
 from __future__ import annotations
 
 import argparse
@@ -43,7 +42,7 @@ def build_model(cfg: dict, env, seed: int, run_dir: Path) -> PPO:
     p = copy.deepcopy(cfg.get("ppo") or {})
     lr = float(p.pop("learning_rate", 3e-4))
     if p.pop("lr_schedule", "constant") == "linear":
-        learning_rate = lambda progress_remaining: lr * progress_remaining  # noqa: E731
+        learning_rate = lambda progress_remaining: lr * progress_remaining
     else:
         learning_rate = lr
     pk = p.pop("policy_kwargs", {}) or {}
@@ -54,11 +53,24 @@ def build_model(cfg: dict, env, seed: int, run_dir: Path) -> PPO:
     if cfg.get("algo") == "ppo_residual":
         from policies.residual import ResidualPolicy, base_policy_kwargs
         policy, pk = ResidualPolicy, {**pk, **base_policy_kwargs(ROOT / cfg["residual"]["base"])}
-    return PPO(policy, env, learning_rate=learning_rate, policy_kwargs=pk, seed=seed,
-               device=device, verbose=0, **p)
+    algo = PPO
+    if cfg.get("algo") == "ppo_shield":
+        from policies.shield import ShieldPPO
+        algo = ShieldPPO
+    model = algo(policy, env, learning_rate=learning_rate, policy_kwargs=pk, seed=seed,
+                 device=device, verbose=0, **p)
+    if cfg.get("algo") == "ppo_shield":
+        model.configure_shield(cfg.get("shield"))
+    if cfg.get("init_from_resolved"):
+        from policies.shield import load_init_weights
+        load_init_weights(model, ROOT / cfg["init_from_resolved"])
+    return model
 
 
 def residual_callbacks(cfg: dict) -> list:
+    if cfg.get("algo") == "ppo_shield":
+        from policies.shield import AutonomyCallback, ShieldLabelCallback
+        return [ShieldLabelCallback(), AutonomyCallback(cfg.get("autonomy"))]
     if cfg.get("algo") != "ppo_residual":
         return []
     from policies.residual import CriticWarmupCallback
@@ -73,6 +85,9 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
         base = ROOT / cfg["residual"]["base"]
         shutil.copy(base / "best_model.json" if base.is_dir() else base, run_dir / "base_policy.json")
     cfg = {**cfg, "seed": seed, "env": merge_env_config(cfg.get("env"))}
+    if cfg.get("init_from"):
+        from policies.shield import resolve_init
+        cfg["init_from_resolved"] = str(resolve_init(cfg["init_from"], seed, ROOT).relative_to(ROOT))
     (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
     (run_dir / "meta.json").write_text(json.dumps({
         "git_commit": git_commit(), "python": sys.version.split()[0], "platform": platform.platform(),

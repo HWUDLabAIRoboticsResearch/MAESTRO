@@ -1,4 +1,3 @@
-"""Batched point-mass simulator for the Crazyflie swarm: dynamics, tasks, rewards and metrics."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -77,6 +76,17 @@ def merge_env_config(cfg: dict | None) -> dict:
     return out
 
 
+def predicted_conflict(pos: np.ndarray, vel: np.ndarray, horizon: float, d_safe: float, z_scale: float) -> np.ndarray:
+    w = np.array([1.0, 1.0, 1.0 / z_scale ** 2])
+    dp = pos[..., :, None, :] - pos[..., None, :, :]
+    dv = vel[..., :, None, :] - vel[..., None, :, :]
+    t = np.clip(-np.sum(dp * dv * w, -1) / np.maximum(np.sum(dv ** 2 * w, -1), 1e-9), 0.0, horizon)
+    d2 = np.sum((dp + dv * t[..., None]) ** 2 * w, -1)
+    n = pos.shape[-2]
+    d2[..., np.arange(n), np.arange(n)] = np.inf
+    return (d2 < d_safe ** 2).any(-1)
+
+
 def schedule_value(points, progress: float):
     xs = [float(p[0]) for p in points]
     vs = [p[1] for p in points]
@@ -144,6 +154,9 @@ class SwarmCore:
                                 np.zeros(M, dtype=bool), np.zeros((M, N)), np.zeros((M, N)))
         self.replay_buf: list[dict] = []
         self.replayed = np.zeros(M, dtype=bool)
+        self.filter_off = np.zeros(M, dtype=bool)
+        self.pre_step = None
+        self.pre_filter_off = self.filter_off.copy()
         self.ep_init: list[dict | None] = [None] * M
         self.progress = 0.0
         self._min_sep = np.full(M, np.inf)
@@ -169,7 +182,9 @@ class SwarmCore:
     def reset_worlds(self, worlds, first: bool = False, task_kind: str | None = None,
                      shape: str | None = None):
         c = self.cfg
+        off_prob = float(c["collision_filter"].get("off_prob", 0.0))
         for m in np.atleast_1d(worlds):
+            self.filter_off[m] = self.fleet is None and off_prob > 0 and self.rng.random() < off_prob
             rp = c["replay"]
             if (self.replay_buf and task_kind is None and self.fleet is None
                     and self.rng.random() < rp["prob"]):
@@ -253,13 +268,18 @@ class SwarmCore:
     def step(self, action: np.ndarray):
         c, rw, dt = self.cfg, self.rw, self.dt
         action = np.clip(np.asarray(action, dtype=np.float64).reshape(self.M, self.N, 3), -1, 1)
+        self.pre_step = (self.pos.copy(), self.vel.copy(), self.max_speed.copy(),
+                         self.box_lo.copy(), self.box_hi.copy())
+        self.pre_filter_off = self.filter_off.copy()
 
         v_cmd = scale_action(action, self.max_speed)
         v_safe, violation = safety_filter(self.pos, v_cmd, self.box_lo, self.box_hi, self.max_speed, dt)
         cf = c["collision_filter"]
         if cf["enabled"]:
             v_col, _ = collision_filter(self.pos, v_cmd, self.box_lo, self.box_hi, self.max_speed,
-                                        dt, vel=self.vel, **{k: v for k, v in cf.items() if k != "enabled"})
+                                        dt, vel=self.vel, **{k: v for k, v in cf.items() if k not in ("enabled", "off_prob", "shield_eps", "shield_horizon")})
+            if self.filter_off.any():
+                v_col = np.where(self.filter_off[:, None, None], v_safe, v_col)
             intervention = np.linalg.norm(v_col - v_safe, axis=-1)
             v_safe = v_col
         else:
@@ -318,6 +338,24 @@ class SwarmCore:
                 self._maybe_store_replay(m, infos[-1])
             self.reset_worlds(np.flatnonzero(done))
         return self.observe(), reward, done, terminal_obs, infos
+
+    def shield_label(self, action: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        pos, vel, max_speed, lo, hi = self.pre_step
+        cf = self.cfg["collision_filter"]
+        raw = np.asarray(action, dtype=np.float64).reshape(self.M, self.N, 3)
+        v = scale_action(raw, max_speed)
+        v_box, _ = safety_filter(pos, v, lo, hi, max_speed, self.dt)
+        v_col, _ = collision_filter(pos, v, lo, hi, max_speed, self.dt, vel=vel,
+                                    **{**{k: x for k, x in cf.items() if k not in ("enabled", "off_prob", "shield_eps", "shield_horizon")},
+                                       "deadlock_bias": 0.0})
+        correction = v_col - v_box
+        mask = np.linalg.norm(correction, axis=-1) > float(cf.get("shield_eps", 0.01))
+        horizon = float(cf.get("shield_horizon", 0.0))
+        if horizon > 0:
+            geo = {**COLLISION_FILTER_DEFAULTS, **cf}
+            mask &= predicted_conflict(pos, v, horizon, float(geo["d_safe"]), float(geo["z_scale"]))
+        label = np.where(mask[..., None], v_col / np.maximum(max_speed, 1e-6)[..., None], raw)
+        return label, mask
 
     def _integrate(self, v_safe: np.ndarray) -> np.ndarray:
         c, dt = self.cfg, self.dt
@@ -381,6 +419,7 @@ class SwarmCore:
             "downwash_exposure": float(s.downwash[m].mean() / steps),
             "min_separation": float(self._min_sep[m]),
             "replayed": bool(self.replayed[m]),
+            "filter_off": bool(self.filter_off[m]),
         }
 
     def observe(self) -> np.ndarray:

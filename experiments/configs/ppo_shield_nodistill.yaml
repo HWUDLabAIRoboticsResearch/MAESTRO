@@ -1,0 +1,75 @@
+name: ppo_shield_nodistill
+algo: ppo_shield
+init_from: experiments/runs/2026-12-24_*_ppo_swarm_safe_s{seed}/model_final.zip
+seeds: [0, 1, 2]
+total_timesteps: 15000000
+n_worlds: 16
+
+env:
+  n_drones: 10
+  dt: 0.1
+  episode_seconds: 20.0
+  k_neighbours: 4
+  constraint_randomization: true
+  p_heterogeneous: 0.6
+  tasks: {formation: 0.3, figure8: 0.3, swap: 0.4}
+  collision_filter:
+    enabled: true
+    d_safe: 0.25
+    z_scale: 2.0
+    gamma: 3.0
+    lookahead: 0.25
+    deadlock_bias: 0.1
+    iters: 8
+    shield_eps: 0.01
+  downwash:
+    enabled: true
+  replay:
+    prob: 0.2
+    size: 256
+  curriculum:
+    swap_active: [[0.0, 10]]
+  reward:
+    collision: 2.0
+    proximity: 0.5
+    intervention: 0.5
+
+ppo:
+  learning_rate: 1.0e-4
+  lr_schedule: constant
+  n_steps: 256
+  batch_size: 8192
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  target_kl: 0.03
+  device: cpu
+  policy_kwargs:
+    net_arch: {pi: [256, 256], vf: [256, 256]}
+    activation_fn: tanh
+    log_std_init: -0.5
+
+eval:
+  every_rollouts: 10
+  episodes: 2
+  fleets: [homogeneous_10, mixed_10]
+  tasks: [formation, figure8, swap]
+
+checkpoint_every_rollouts: 50
+
+shield:
+  coef: 0.0
+  epochs: 2
+  batch_size: 4096
+  max_shift: 0.05
+  mask_weight: 4.0
+
+autonomy:
+  min_off: 0.3
+  max_off: 0.9
+  ref_collisions: 2.0
+  ema: 0.9

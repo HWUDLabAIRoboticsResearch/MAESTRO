@@ -1,4 +1,3 @@
-"""Compares trained policies with the greedy baseline on the same episodes, in the point-mass sim or PyBullet."""
 from __future__ import annotations
 
 import argparse
@@ -9,6 +8,7 @@ import pandas as pd
 import yaml
 
 from envs.swarm_env import SwarmEnv, rollout
+from policies.adapter import CommandAdapter, load_settings, with_filter
 from policies.baselines import greedy_tracking
 from policies.loader import load_policy
 from robots.capabilities import fleet_constraints
@@ -30,15 +30,18 @@ def main():
     ap.add_argument("--sim", choices=["pointmass", "pybullet"], default="pointmass")
     ap.add_argument("--tasks", nargs="*", help="subset of tasks, e.g. formation figure8 antipodal")
     ap.add_argument("--physics", default="pyb_drag", help="gym-pybullet-drones physics (with --sim pybullet)")
+    ap.add_argument("--adapter", type=Path, help="settings file of a run-time adapter (policies/adapter.py) applied "
+                                                 "to every trained policy, and its collision filter settings")
     args = ap.parse_args()
 
     env_cfg = yaml.safe_load((args.runs[0] / "config.yaml").read_text())["env"] if args.runs else {}
     trained = bool((env_cfg.get("collision_filter") or {}).get("enabled"))
     filters = {"as-trained": [trained], "on": [True], "off": [False], "both": [False, True]}[args.filter]
 
+    settings = load_settings(args.adapter) if args.adapter else {"adapter": {}, "filter": {}}
     ctrls = {"greedy": greedy_tracking}
     for r in args.runs:
-        ctrls[r.name] = load_policy(r, args.model)
+        ctrls[r.name] = CommandAdapter(load_policy(r, args.model), **settings["adapter"]) if args.adapter else load_policy(r, args.model)
 
     cases = [(t, v) for t, v in CASES if not args.tasks or (v or t) in args.tasks]
     if args.sim == "pybullet":
@@ -49,7 +52,7 @@ def main():
     rows = []
     for fleet in args.fleets:
         for on in filters:
-            cfg = {**env_cfg, "collision_filter": {**(env_cfg.get("collision_filter") or {}), "enabled": on}}
+            cfg = with_filter(env_cfg, settings["filter"], enabled=on)
             kw = {"pybullet": {"physics": args.physics}} if args.sim == "pybullet" else {}
             env = Env(cfg, fleet=fleet_constraints(fleet), seed=0, **kw)
             for task, variant in cases:
