@@ -7,14 +7,14 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 
 | Controller | Filter on: mean | Filter on: each seed | Final error (filter on) | Closest approach (filter on, worst episode) | Filter off: mean | Collisions per episode (filter off) |
 | --- | --- | --- | --- | --- | --- | --- |
-| **PPO + LLM-tuned adapter** (`adapter_tune`) ² | **99.9%** | 100.0 / 99.6 / 100.0 | 1.8 cm | 0.18 m | 43.6% | 2.59 |
-| PPO + random-search adapter ² | 99.9% | 99.6 / 100.0 / 100.0 | 2.6 cm | 0.16 m | 49.9% | 2.16 |
+| PPO + LLM-tuned adapter (`adapter_tune`), 3 runs ² | 99.6% | 99.4 / 99.6 / 99.7 | 1.8 cm | 0.15 m | 43.7% | 2.79 |
+| PPO + random-search adapter, 3 runs ² | 99.4% | 99.4 / 99.4 / 99.2 | 2.4 cm | 0.12 m | 46.1% | 2.47 |
 | PPO + R2PO-tuned adapter (`r2po_adapter`), 2 runs ² | 99.4% | 99.6 / 99.4 / 99.2 | 2.2 cm | 0.15 m | 43.7% | 2.84 |
 | **PPO + R2PO-tuned adapter for flying without the filter** (`r2po_adapter_off`), 3 runs ² | 91.2% | 90.8 / 91.8 / 91.1 | 5.8 cm | 0.23 m | **89.5%** | **0.06** |
-| PPO + LLM filter settings only ² | 98.8% | 99.2 / 98.3 / 98.8 | 2.2 cm | 0.19 m | n/a ³ | n/a ³ |
-| PPO + random-search filter settings only ² | 98.8% | 100.0 / 97.5 / 98.8 | 1.8 cm | 0.14 m | n/a ³ | n/a ³ |
-| PPO + random-search command adjustments only ² | 98.5% | 98.3 / 98.3 / 98.8 | 3.0 cm | 0.19 m | 49.9% | 2.16 |
-| PPO + LLM command adjustments only ² | 97.2% | 97.5 / 96.7 / 97.5 | 2.6 cm | 0.19 m | 43.6% | 2.59 |
+| PPO + LLM filter settings only, first run ² | 98.8% | 99.2 / 98.3 / 98.8 | 2.2 cm | 0.19 m | n/a ³ | n/a ³ |
+| PPO + random-search filter settings only, first run ² | 98.8% | 100.0 / 97.5 / 98.8 | 1.8 cm | 0.14 m | n/a ³ | n/a ³ |
+| PPO + random-search command adjustments only, first run ² | 98.5% | 98.3 / 98.3 / 98.8 | 3.0 cm | 0.19 m | 49.9% | 2.16 |
+| PPO + LLM command adjustments only, first run ² | 97.2% | 97.5 / 96.7 / 97.5 | 2.6 cm | 0.19 m | 43.6% | 2.59 |
 | Greedy + LLM filter settings | 95.8% | n/a | 4.2 cm | 0.18 m | 26.2% | 6.44 |
 | Shield distillation without imitation (`ppo_shield_nodistill`) | 94.6% | 96.2 / 94.6 / 92.9 | 3.0 cm | 0.19 m | 37.5% | 3.56 |
 | PPO, trained with the filter (`ppo_swarm_safe`), first 3 seeds | 94.4% | 93.8 / 95.0 / 94.6 | 2.9 cm | 0.18 m | 43.9% | 2.99 |
@@ -46,14 +46,14 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 
 | Controller | formation | rows swap | pairs swap | shuffle swap | figure 8 | antipodal swap |
 | --- | --- | --- | --- | --- | --- | --- |
-| **PPO + LLM-tuned adapter** (`adapter_tune`) | 100% | 100% | 100% | 100% | 100% | 99% |
-| PPO + random-search adapter | 100% | 100% | 100% | 100% | 100% | 99% |
-| PPO + R2PO-tuned adapter (`r2po_adapter`), 2 runs | 100% | 100% | 100% | 98% | 100% | 98% |
+| PPO + LLM-tuned adapter (`adapter_tune`), 3 runs | 100% | 100% | 100% | 99% | 99% | 99% |
+| PPO + random-search adapter, 3 runs | 100% | 100% | 99% | 99% | 99% | 98% |
+| PPO + R2PO-tuned adapter (`r2po_adapter`), 2 runs | 100% | 100% | 100% | 98% | 100% | 99% |
 | PPO + R2PO-tuned adapter for flying without the filter, 3 runs | 85% | 97% | 100% | 100% | 68% | 97% |
-| PPO + LLM filter settings only | 100% | 100% | 99% | 98% | 96% | 100% |
-| PPO + random-search filter settings only | 100% | 100% | 98% | 100% | 98% | 97% |
-| PPO + random-search command adjustments only | 100% | 100% | 100% | 100% | 91% | 100% |
-| PPO + LLM command adjustments only | 100% | 100% | 100% | 99% | 87% | 98% |
+| PPO + LLM filter settings only, first run | 100% | 100% | 99% | 98% | 96% | 100% |
+| PPO + random-search filter settings only, first run | 100% | 100% | 98% | 100% | 98% | 97% |
+| PPO + random-search command adjustments only, first run | 100% | 100% | 100% | 100% | 91% | 100% |
+| PPO + LLM command adjustments only, first run | 100% | 100% | 100% | 99% | 87% | 98% |
 | Greedy + LLM filter settings | 100% | 100% | 100% | 98% | 92% | 85% |
 | Shield distillation without imitation (`ppo_shield_nodistill`) | 100% | 100% | 99% | 94% | 77% | 98% |
 | PPO, trained with the filter (`ppo_swarm_safe`), first 3 seeds | 100% | 100% | 95% | 95% | 79% | 98% |
@@ -86,11 +86,11 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 | Random search, tuned on PPO seed 1 | 65.8 | 65.8% | 0.41 | 76% | 65% | 65% | 77% | 92% | 19% |
 | Plain PPO, no adapter | | 38.7% | 3.41 | | | | | | |
 
-- **The best result so far is a frozen PPO policy with an LLM-tuned run-time adapter: 99.9%.** `gpt-oss:20b`, run locally, proposed 9 settings over 12 rounds of 4: 5 command adjustments (speed, lead on a moving target, extra pull towards the target, and a push away from close neighbours with its radius) and 4 collision-filter settings. Each proposal was scored on 480 validation episodes. Nothing was retrained.
-- **Most of that gain comes from retuning the collision filter.** The LLM raised its braking strength γ from 3 to 10 and shortened its look-ahead from 0.25 s to 0.1 s. Those filter settings alone lift PPO to 98.8% and greedy from 78.3% to 95.8%, so the default filter was too cautious. Figure 8, the weakest task for every controller, goes from 76% to 100%.
+- **With the filter on, the best result is a frozen PPO policy with a tuned run-time adapter: 99.4–99.6%, whichever search tuned it.** In the first LLM run, `gpt-oss:20b`, run locally, proposed 9 settings over 12 rounds of 4: 5 command adjustments (speed, lead on a moving target, extra pull towards the target, and a push away from close neighbours with its radius) and 4 collision-filter settings. Each proposal was scored on 480 validation episodes. Nothing was retrained.
+- **Most of that gain comes from retuning the collision filter.** The LLM raised its braking strength γ from 3 to 10 and shortened its look-ahead from 0.25 s to 0.1 s. Those filter settings alone lift PPO to 98.8% and greedy from 78.3% to 95.8%, so the default filter was too cautious. Figure 8, the weakest task for every controller, goes from 76% to 99–100%.
 - **The LLM searched far more efficiently than random search, but random search also found it.** With the same budget, random search reached the same best score. Only 4 of its 48 trials scored 99% or more on validation, against 33 of 48 for the LLM. Random search's filter settings also let drones get too close: they collide in the filter-only and greedy rows (closest approach 0.12–0.14 m).
 - **Without the filter, R2PO tuning an adapter around frozen PPO is the best result: 38.7% to 89.5% success, and collisions from 3.4 to 0.06 per episode, with no retraining.** All 3 runs and the run tuned on a different PPO seed beat every other search's best run. Random search with R2PO's exact budget reaches 77.9%, and the LLM shown the same flight traces as R2PO's critic reaches 71.3%, so neither the budget nor the traces explain the gap. The plain LLM always sped the drones up (1.2–1.5×), which suits flying with the filter; R2PO never did (0.5–1.0×) and pushed harder away from close neighbours. Antipodal swaps remain the weak spot at 71%. These settings are for flying without the filter; with it on they score 91.2%, so the filter-on settings should be used then. In the worst test episode two drones still came within about 3 cm.
-- **With the filter on, R2PO, the LLM and random search tie at about 99.5%.** Two more runs each of random search and the LLM scored 99.1% and 99.4%, and R2PO 99.4%.
+- **With the filter on, the three searches tie:** LLM 99.6% (3 runs: 99.9, 99.2, 99.7), random search 99.4% (3 runs: 99.9, 98.5, 99.7), R2PO 99.4% (2 runs: 98.9, 99.9). Each figure covers 720 test episodes, so these gaps are 1–2 episodes.
 - **PPO is the strongest trained controller.** A second set of three seeds with the same config scored 94.2%, matching the first set's 94.4% within seed noise.
 - **Training for safety without the filter trades away success with it.** Shield distillation (`policies/shield.py`) fine-tunes PPO for 15M steps to copy the collision filter's corrections, while the filter is switched off in a growing share of episodes. It halves collisions without the filter (3.4 to 1.7 per episode) and raises success without it to as much as 47%. But it loses 2–3 points with the filter on, almost all on figure 8. The same fine-tuning without the copying behaves like plain PPO, so the copying causes both effects. Simply switching the filter off in some training episodes (`ppo_safe_mixed`, `ppo_safe_fade`) changed nothing.
 - **R2PO does not match PPO.** An LLM tunes a 39-parameter linear policy. Single seeds range from 34% to 92.5%. High reasoning effort scored 89.6% on its one seed but took 12.8 hours, so it was stopped there. PPO trained on top of the best R2PO policy reached 92.9%, barely above that policy's own 92.5%.
