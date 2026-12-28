@@ -1,4 +1,3 @@
-# Short run to check the pipeline and the dashboard end to end (~2-3 min on CPU).
 name: ppo_quick
 seeds: [0]
 total_timesteps: 1000000

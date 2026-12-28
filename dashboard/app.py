@@ -1,11 +1,3 @@
-"""MAESTRO training dashboard.
-
-    .venv\\Scripts\\streamlit run dashboard/app.py
-
-Reads experiments/runs/*, refreshes live while training runs, compares runs and
-seed groups, replays evaluation trajectories, and saves figures (PNG/SVG/PDF)
-into the run folder or as a ZIP download.
-"""
 from __future__ import annotations
 
 import io
@@ -19,14 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import streamlit as st  # noqa: E402
+import numpy as np
+import pandas as pd
+import streamlit as st
 
-from dashboard.data import (  # noqa: E402
+from dashboard.data import (
     RUNS_DIR, X_AXES, aggregate, ema, list_runs, list_trajectories, load_progress, load_trajectory,
 )
-from dashboard.plots import (  # noqa: E402
+from dashboard.plots import (
     METRIC_GROUPS, MAX_SERIES, line_chart, metric_title, plotly_config, save_line_figure,
     save_trajectory_figure, trajectory_figure,
 )
@@ -49,7 +41,7 @@ def theme() -> str:
 
 
 @st.cache_data(show_spinner=False)
-def cached_progress(path: str, mtime: float) -> pd.DataFrame:  # mtime busts the cache
+def cached_progress(path: str, mtime: float) -> pd.DataFrame:
     return load_progress(Path(path))
 
 
@@ -80,12 +72,8 @@ def fmt_dur(s) -> str:
     return f"{s // 3600}h {s % 3600 // 60:02d}m" if s >= 3600 else f"{s // 60}m {s % 60:02d}s"
 
 
-# ---------------------------------------------------------------------------
-# Sidebar
-# ---------------------------------------------------------------------------
 runs = list_runs()
 by_name = {r.name: r for r in runs}
-# Colour slots follow the entity: oldest run (or group) gets slot 0, so new runs never repaint old ones.
 run_slot = {r.name: i for i, r in enumerate(reversed(runs))}
 group_slot = {}
 for r in reversed(runs):
@@ -93,7 +81,7 @@ for r in reversed(runs):
 
 with st.sidebar:
     st.title("MAESTRO")
-    st.caption("PPO training dashboard")
+    st.caption("PPO and R2PO training dashboard")
 
     with st.expander("Start a training run", expanded=not runs):
         configs = sorted((ROOT / "experiments" / "configs").glob("*.yaml"))
@@ -111,6 +99,34 @@ with st.sidebar:
             flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
             subprocess.Popen(cmd, cwd=ROOT, stdout=open(log, "w"), stderr=subprocess.STDOUT, creationflags=flags)
             st.success(f"Started. Console log: {log.name}")
+
+    with st.expander("Watch in 3D (PyBullet)"):
+        st.caption("Opens a PyBullet window with 10 Crazyflies flying the policy. While a run is training, "
+                   "'Follow newest checkpoint' reloads the latest checkpoint before every episode.")
+        view_runs = [r.name for r in runs]
+        view_run = st.selectbox("Run", view_runs, format_func=lambda n: short_label(by_name[n]),
+                                key="view_run") if view_runs else None
+        view_model = st.radio("Model", ["follow", "best_model", "model_final"], horizontal=True,
+                              format_func={"follow": "Follow newest checkpoint", "best_model": "Best",
+                                           "model_final": "Final"}.get)
+        view_ctrl = st.radio("Controller", ["policy", "greedy"], horizontal=True,
+                             format_func={"policy": "Trained policy", "greedy": "Greedy baseline"}.get)
+        view_tasks = st.multiselect("Tasks", ["formation", "figure8", "rows", "pairs", "shuffle", "antipodal"],
+                                    default=["formation", "figure8", "antipodal"])
+        view_fleet = st.selectbox("Fleet", ["homogeneous_10", "mixed_10"])
+        view_filter = st.radio("Collision filter", ["as-trained", "on", "off"], horizontal=True)
+        view_speed = st.select_slider("Playback speed", [0.5, 1.0, 2.0, 4.0], value=1.0, format_func=lambda s: f"{s:g}x")
+        if st.button("Open 3D viewer", width="stretch", disabled=view_run is None and view_ctrl == "policy"):
+            cmd = [sys.executable, "-m", "envs.pybullet_view", "--model", view_model, "--controller", view_ctrl,
+                   "--fleet", view_fleet, "--filter", view_filter, "--speed", str(view_speed)]
+            if view_run:
+                cmd += ["--run", str(by_name[view_run].path)]
+            if view_tasks:
+                cmd += ["--tasks", *view_tasks]
+            log = RUNS_DIR / f"_viewer_{datetime.now():%Y-%m-%d_%H%M%S}.log"
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+            subprocess.Popen(cmd, cwd=ROOT, stdout=open(log, "w"), stderr=subprocess.STDOUT, creationflags=flags)
+            st.success("Viewer opening in a separate window (close it to stop).")
 
     if not runs:
         st.info("No runs yet in experiments/runs/.")
@@ -140,10 +156,6 @@ sel_runs = [by_name[n] for n in selected]
 xcol = X_AXES[x_name]
 THEME = theme()
 
-
-# ---------------------------------------------------------------------------
-# Series building
-# ---------------------------------------------------------------------------
 
 def build_series(dfs: dict, key: str) -> list[dict]:
     per_run = []
@@ -201,10 +213,6 @@ def chart_grid(dfs: dict, keys: list[str], tab_key: str):
                             config=plotly_config(key.replace("/", "_")), theme=None)
 
 
-# ---------------------------------------------------------------------------
-# Main (re-runs on a timer while live refresh is on)
-# ---------------------------------------------------------------------------
-
 def status_cards():
     per_row = 4
     for i in range(0, len(sel_runs), per_row):
@@ -230,7 +238,7 @@ def status_cards():
 
 
 def trajectories_tab():
-    run = by_name[st.selectbox("Run", selected, format_func=lambda n: short_label(by_name[n]), key="traj_run")]
+    run = by_name[st.selectbox("Run", [r.name for r in sel_runs], format_func=lambda n: short_label(by_name[n]), key="traj_run")]
     idx = list_trajectories(run.path)
     if idx.empty:
         st.info("No evaluation trajectories saved for this run yet.")
@@ -333,12 +341,16 @@ def export_tab(dfs: dict):
 
 
 def main_body():
-    # Re-read status on every tick so progress bars and states stay current.
     fresh = {r.name: r for r in list_runs()}
+    gone = [n for n in selected if n not in fresh]
+    if gone:
+        st.warning(f"Run folder deleted, deselect it in the sidebar: {', '.join(gone)}")
     for n in selected:
         if n in fresh:
             by_name[n] = fresh[n]
-    sel_runs[:] = [by_name[n] for n in selected]
+    sel_runs[:] = [by_name[n] for n in selected if n in fresh]
+    if not sel_runs:
+        return
     dfs = {r.name: progress_df(r) for r in sel_runs}
 
     status_cards()

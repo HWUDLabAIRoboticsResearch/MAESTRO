@@ -1,4 +1,3 @@
-"""Render an episode as an animated 3D GIF (or MP4 if ffmpeg is installed), for slides and the demo video."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,12 +5,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter
 
-from dashboard.plots import PALETTE  # noqa: E402
-from envs.arena import ARENA_HI, ARENA_LO, COLLISION_DIST  # noqa: E402
+from dashboard.plots import PALETTE
+from envs.arena import ARENA_HI, ARENA_LO, COLLISION_DIST
 
 
 def render_animation(tr: dict, path: Path, fps: float | None = None, stride: int = 2, tail_s: float = 3.0,
@@ -22,7 +21,7 @@ def render_animation(tr: dict, path: Path, fps: float | None = None, stride: int
     dt = float(t[1] - t[0]) if T > 1 else 0.1
     tail = max(1, int(round(tail_s / dt)))
     frames = list(range(0, T, stride))
-    fps = fps or 1.0 / (dt * stride)  # default: real time
+    fps = fps or 1.0 / (dt * stride)
 
     fig = plt.figure(figsize=(8, 6.4), facecolor=p["surface"])
     ax = fig.add_subplot(projection="3d", computed_zorder=False)

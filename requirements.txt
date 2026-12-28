@@ -12,3 +12,16 @@ matplotlib>=3.8
 # Dashboard
 streamlit>=1.40
 plotly>=5.22
+
+# Crazyflie rigid-body simulator (evaluation and the 3D viewer, envs/pybullet_swarm.py).
+# On Windows pybullet builds from source: needs Visual Studio C++ tools and the Windows SDK.
+pybullet==3.2.7
+transforms3d>=0.4
+gym-pybullet-drones @ git+https://github.com/utiasDSL/gym-pybullet-drones.git@781e434
+
+# R2PO (controllers/r2po, git submodule): LLM clients and prompt templates.
+# Gemini models also need google-generativeai, which pins an old protobuf that breaks tensorboard.
+jinja2>=3.1
+python-dotenv>=1.0
+openai>=1.0
+anthropic>=0.30

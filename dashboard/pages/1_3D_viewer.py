@@ -1,4 +1,3 @@
-"""3D viewer: run a trained policy (or a baseline) on a chosen fleet and task and replay it in 3D."""
 from __future__ import annotations
 
 import shutil
@@ -10,17 +9,18 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import streamlit as st  # noqa: E402
-import yaml  # noqa: E402
+import numpy as np
+import pandas as pd
+import streamlit as st
+import yaml
 
-from dashboard.data import list_runs, list_trajectories, load_trajectory  # noqa: E402
-from dashboard.plots import trajectory_3d_figure  # noqa: E402
-from envs.swarm_env import SwarmEnv, rollout  # noqa: E402
-from policies.baselines import greedy_tracking  # noqa: E402
-from robots.capabilities import FLEETS_DIR, fleet_constraints  # noqa: E402
-from tasks.targets import SHAPES, SWAP_VARIANTS, TASK_KINDS  # noqa: E402
+from dashboard.data import list_runs, list_trajectories, load_trajectory
+from dashboard.plots import trajectory_3d_figure
+from envs.swarm_env import SwarmEnv, rollout
+from policies.baselines import greedy_tracking
+from policies.loader import find_policy_file, load_policy_file
+from robots.capabilities import FLEETS_DIR, fleet_constraints
+from tasks.targets import SHAPES, SWAP_VARIANTS, TASK_KINDS
 
 st.set_page_config(page_title="MAESTRO 3D viewer", layout="wide")
 RANDOM_FLEET = "random (training distribution)"
@@ -35,12 +35,11 @@ def theme() -> str:
 
 @st.cache_resource(show_spinner="Loading model…")
 def load_model(path: str, mtime: float):
-    from stable_baselines3 import PPO
-    return PPO.load(path, device="cpu")
+    return load_policy_file(Path(path))
 
 
 def model_files(run_path: Path) -> list[str]:
-    names = [n for n in ("best_model", "model_final") if (run_path / f"{n}.zip").exists()]
+    names = [n for n in ("best_model", "model_final", "latest_model") if find_policy_file(run_path, n)]
     ck = sorted((run_path / "checkpoints").glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
     return names + [f"checkpoints/{p.stem}" for p in ck]
 
@@ -67,6 +66,9 @@ if source == "Run a new episode":
         variants = {"formation": SHAPES, "swap": SWAP_VARIANTS}.get(task, ())
         shape = st.selectbox("Shape / variant", ["random", *variants], disabled=not variants)
         seed = st.number_input("Seed (task instance and start positions)", 0, 10**6, 0)
+        cf_mode = st.radio("Collision filter", ["As trained", "On", "Off"], horizontal=True,
+                           help="Pairwise CBF filter between drones (controllers/velocity_controller.py). "
+                                "'As trained' uses the setting in the run's config.")
         go = st.button("Run episode", type="primary", width="stretch")
 
     if go:
@@ -75,17 +77,21 @@ if source == "Run a new episode":
         if fc is not None and fc.n != cfg["env"]["n_drones"]:
             st.error(f"Fleet {fleet} has {fc.n} drones but this policy was trained with {cfg['env']['n_drones']}.")
             st.stop()
-        env = SwarmEnv(cfg["env"], fleet=fc, seed=int(seed))
+        env_cfg = dict(cfg["env"])
+        if cf_mode != "As trained":
+            env_cfg["collision_filter"] = {**(env_cfg.get("collision_filter") or {}), "enabled": cf_mode == "On"}
+        cf_on = bool((env_cfg.get("collision_filter") or {}).get("enabled"))
+        env = SwarmEnv(env_cfg, fleet=fc, seed=int(seed))
         if controller == "Trained policy":
-            mp = run.path / f"{model_name}.zip"
-            model = load_model(str(mp), mp.stat().st_mtime)
-            policy = lambda o: model.predict(o, deterministic=True)[0]  # noqa: E731
+            mp = find_policy_file(run.path, model_name)
+            policy = load_model(str(mp), mp.stat().st_mtime)
             who = model_name
         else:
             policy, who = greedy_tracking, "greedy baseline"
         with st.spinner("Simulating…"):
             tr = rollout(env, policy, task=task, shape=None if shape == "random" else shape, seed=int(seed))
-        tr["fleet"], tr["timesteps"], tr["who"] = fleet, run.status.get("timesteps", 0), who
+        tr["fleet"], tr["timesteps"] = fleet, run.status.get("timesteps", 0)
+        tr["who"] = f"{who}, collision filter {'on' if cf_on else 'off'}"
         st.session_state["viewer_tr"] = tr
 else:
     idx = list_trajectories(run.path)
@@ -109,13 +115,14 @@ if tr is None:
 
 m = tr["metrics"]
 st.subheader(f"{tr['fleet']} · {tr['kind']} ({tr['shape']}) · {tr['who']}")
-c = st.columns(6)
+c = st.columns(7)
 c[0].metric("Collision-free success", "yes" if m.get("safe_success", 0) >= 1 else "no")
 c[1].metric("On target", f"{m['drone_success']:.0%}")
 c[2].metric("Mean error", f"{m['track_err']:.2f} m")
 c[3].metric("Final error", f"{m['final_err']:.2f} m")
 c[4].metric("Collisions", m["collisions"])
 c[5].metric("Near misses", m["near_misses"])
+c[6].metric("Closest approach", f"{m['min_separation']:.2f} m" if "min_separation" in m else "n/a")
 
 st.plotly_chart(trajectory_3d_figure(tr, theme()), width="stretch", theme=None,
                 config={"displaylogo": False,

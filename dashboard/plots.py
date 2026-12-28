@@ -1,10 +1,3 @@
-"""Chart builders: Plotly for the live dashboard, Matplotlib for exported figures.
-
-Colour rules: each *run* (or seed group) gets a fixed categorical slot based on
-its position in the full run list, so selecting/deselecting runs never repaints
-the others. At most 8 series per chart. In trajectory plots all drones share
-one hue and are told apart by direct labels (10 drones > 8 safe hues).
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,12 +5,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402
-import numpy as np  # noqa: E402
-import plotly.graph_objects as go  # noqa: E402
+import matplotlib.pyplot as plt
+import matplotlib.ticker
+import numpy as np
+import plotly.graph_objects as go
 
-from envs.arena import ARENA_HI, ARENA_LO  # noqa: E402
+from envs.arena import ARENA_HI, ARENA_LO
 
 PALETTE = {
     "light": {
@@ -31,7 +24,6 @@ PALETTE = {
 }
 MAX_SERIES = 8
 
-# key -> (title, y label). Order defines the dashboard layout.
 METRIC_GROUPS: dict[str, list[tuple[str, str, str]]] = {
     "Task performance": [
         ("rollout/ep_rew_mean", "Episode return per drone", "return"),
@@ -50,7 +42,11 @@ METRIC_GROUPS: dict[str, list[tuple[str, str, str]]] = {
     "Safety": [
         ("swarm/collisions", "Collisions per episode (< 0.15 m)", "events"),
         ("swarm/near_misses", "Near misses per episode (< 0.20 m)", "events"),
-        ("swarm/boundary_violation", "Safety-filter intervention", "m/s·s per episode"),
+        ("swarm/boundary_violation", "Box safety-filter intervention", "m/s·s per episode"),
+        ("swarm/min_separation", "Closest approach between drones", "m"),
+        ("swarm/filter_intervention", "Collision-filter intervention", "m/s per drone-step"),
+        ("swarm_swap/filter_intervention", "Collision-filter intervention: swap", "m/s per drone-step"),
+        ("swarm/downwash_exposure", "Time in another drone's downwash", "fraction of drone-steps"),
         ("swarm_formation/collisions", "Collisions: formation", "events"),
         ("swarm_figure8/collisions", "Collisions: figure 8", "events"),
         ("swarm_swap/collisions", "Collisions: swap", "events"),
@@ -61,6 +57,19 @@ METRIC_GROUPS: dict[str, list[tuple[str, str, str]]] = {
         ("eval/success", "Eval success rate (ignoring collisions)", "fraction of episodes"),
         ("eval/track_err", "Eval distance to target", "m"),
         ("eval/collisions", "Eval collisions per episode", "events"),
+        ("eval/min_separation", "Eval closest approach", "m"),
+        ("eval/filter_intervention", "Eval collision-filter intervention", "m/s per drone-step"),
+    ],
+    "Curriculum": [
+        ("curriculum/swap_active", "Drones that swap per swap task", "drones"),
+        ("curriculum/replay_buffer", "Stored collision episodes for replay", "episodes"),
+    ],
+    "R2PO": [
+        ("r2po/proposal_reward", "Search-LLM proposal reward", "return per drone"),
+        ("r2po/revised_reward", "Critic-LLM revision reward", "return per drone"),
+        ("r2po/best_reward", "Best reward so far", "return per drone"),
+        ("r2po/revision_won", "Revision beat the proposal", "fraction"),
+        ("r2po/llm_seconds", "LLM time per iteration", "s"),
     ],
     "Optimisation": [
         ("train/value_loss", "Value loss", "loss"),
@@ -80,7 +89,6 @@ ALL_METRICS = {k: (t, u) for g in METRIC_GROUPS.values() for k, t, u in g}
 def metric_title(key: str) -> tuple[str, str]:
     if key in ALL_METRICS:
         return ALL_METRICS[key]
-    # dynamic eval_<fleet>/<task>_<metric>
     head, _, tail = key.partition("/")
     unit = "m" if tail.endswith("track_err") else "events" if tail.endswith("collisions") else "fraction"
     return f"{head.removeprefix('eval_')}: {tail.replace('_', ' ')}", unit
@@ -91,10 +99,6 @@ def _rgba(hex_color: str, a: float) -> str:
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
     return f"rgba({r},{g},{b},{a})"
 
-
-# ---------------------------------------------------------------------------
-# Plotly (live dashboard)
-# ---------------------------------------------------------------------------
 
 def _base_layout(fig: go.Figure, title: str, xlabel: str, ylabel: str, theme: str, legend: bool):
     p = PALETTE[theme]
@@ -113,7 +117,6 @@ def _base_layout(fig: go.Figure, title: str, xlabel: str, ylabel: str, theme: st
 
 
 def line_chart(series: list[dict], title: str, xlabel: str, ylabel: str, theme: str = "light") -> go.Figure:
-    """series: dicts with name, color_slot, x, y (smoothed), and optional raw or band (lo, hi)."""
     p = PALETTE[theme]
     fig = go.Figure()
     for s in series:
@@ -134,13 +137,11 @@ def line_chart(series: list[dict], title: str, xlabel: str, ylabel: str, theme: 
 
 
 def plotly_config(filename: str) -> dict:
-    """Modebar config: the camera button saves a 2x PNG with a meaningful name."""
     return {"displaylogo": False, "toImageButtonOptions": {"format": "png", "filename": filename, "scale": 2},
             "modeBarButtonsToRemove": ["lasso2d", "select2d"]}
 
 
 def trajectory_figure(tr: dict, t_idx: int, view: str = "xy", theme: str = "light") -> go.Figure:
-    """Top-down (xy) or side (xz / yz) view of one eval episode up to frame t_idx."""
     p = PALETTE[theme]
     ax = {"xy": (0, 1), "xz": (0, 2), "yz": (1, 2)}[view]
     names = "xyz"
@@ -165,16 +166,11 @@ def trajectory_figure(tr: dict, t_idx: int, view: str = "xy", theme: str = "ligh
     _base_layout(fig, f"{'Top-down' if view == 'xy' else 'Side'} view, t = {tr['t'][t_idx]:.1f} s",
                  f"{names[ax[0]]} (m)", f"{names[ax[1]]} (m)", theme, legend=True)
     fig.update_layout(height=560 if view == "xy" else 270, hovermode="closest")
-    # constrain="domain" shrinks the plot area to keep 1:1 metres instead of padding the range.
     fig.update_xaxes(range=[lo[0] - 0.1, hi[0] + 0.1], constrain="domain", showspikes=False)
     fig.update_yaxes(range=[lo[1] - 0.1, hi[1] + 0.1], scaleanchor="x", scaleratio=1,
                      constrain="domain", showspikes=False)
     return fig
 
-
-# ---------------------------------------------------------------------------
-# Matplotlib (saved figures, always light for reports and slides)
-# ---------------------------------------------------------------------------
 
 def _mpl_style(ax, title, xlabel, ylabel):
     p = PALETTE["light"]
@@ -244,17 +240,11 @@ def save_trajectory_figure(tr: dict, path: Path, dpi: int = 200) -> Path:
 
 
 def figure_bytes(save_fn, *args, suffix: str = ".png", **kwargs) -> bytes:
-    """Render a Matplotlib figure into memory (for st.download_button)."""
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         out = save_fn(*args, path=Path(d) / f"fig{suffix}", **kwargs)
         return out.read_bytes()
 
-
-
-# ---------------------------------------------------------------------------
-# 3D replay (Plotly, animated client-side so playback never triggers a rerun)
-# ---------------------------------------------------------------------------
 
 def _arena_edges():
     lo, hi = ARENA_LO, ARENA_HI
@@ -262,7 +252,7 @@ def _arena_edges():
     xs, ys, zs = [], [], []
     for i in range(8):
         for j in range(i + 1, 8):
-            if np.sum(c[i] != c[j]) == 1:  # corners differing in one coordinate share an edge
+            if np.sum(c[i] != c[j]) == 1:
                 xs += [c[i][0], c[j][0], None]
                 ys += [c[i][1], c[j][1], None]
                 zs += [c[i][2], c[j][2], None]
@@ -270,7 +260,6 @@ def _arena_edges():
 
 
 def _segments(arr: np.ndarray):
-    """(T, N, 3) -> x, y, z lists with None between drones (one trace for all paths)."""
     xs, ys, zs = [], [], []
     for i in range(arr.shape[1]):
         xs += list(arr[:, i, 0]) + [None]
@@ -326,7 +315,7 @@ def trajectory_3d_figure(tr: dict, theme: str = "light", stride: int = 2, tail_s
     fig = go.Figure(data=static + dynamic(0),
                     frames=[go.Frame(data=dynamic(k), traces=[2, 3, 4], name=str(k)) for k in frames_idx])
 
-    frame_ms = int(1000 * dt * stride)  # real time
+    frame_ms = int(1000 * dt * stride)
     play = dict(label="▶ Play", method="animate",
                 args=[None, dict(frame=dict(duration=frame_ms, redraw=True), transition=dict(duration=0),
                                  fromcurrent=True, mode="immediate")])
@@ -343,12 +332,11 @@ def trajectory_3d_figure(tr: dict, theme: str = "light", stride: int = 2, tail_s
             yaxis=dict(title="y (m)", range=[ARENA_LO[1] - 0.05, ARENA_HI[1] + 0.05], **axis),
             zaxis=dict(title="z (m)", range=[0.0, ARENA_HI[2] + 0.05], **axis),
             aspectmode="manual",
-            # true metric proportions, normalised so the longest side is 1 (keeps the box in view)
             aspectratio=dict(x=(ARENA_HI[0] - ARENA_LO[0]) / 2.4, y=(ARENA_HI[1] - ARENA_LO[1]) / 2.4,
                              z=(ARENA_HI[2] + 0.05) / 2.4),
             camera=dict(eye=dict(x=1.25, y=-1.35, z=0.8), center=dict(x=0, y=0, z=-0.05)),
         ),
-        uirevision="keep-camera",  # keep the user's rotation when the figure is re-sent
+        uirevision="keep-camera",
         updatemenus=[dict(type="buttons", direction="left", x=0, y=0, xanchor="left", yanchor="bottom",
                           pad=dict(r=10, t=10), buttons=[play, pause], showactive=False,
                           font=dict(color=p["text"]), bgcolor=p["grid"])],
@@ -356,7 +344,6 @@ def trajectory_3d_figure(tr: dict, theme: str = "light", stride: int = 2, tail_s
                       currentvalue=dict(prefix="t = ", suffix=" s", font=dict(color=p["text"], size=13)),
                       font=dict(color=p["text2"], size=10),
                       ticklen=0,
-                      # one slider stop per second (playback still uses every frame)
                       steps=[dict(method="animate", label=f"{t[k]:.0f}",
                                   args=[[str(k)], dict(mode="immediate", frame=dict(duration=0, redraw=True),
                                                        transition=dict(duration=0))])

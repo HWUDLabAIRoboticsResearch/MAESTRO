@@ -1,0 +1,42 @@
+name: r2po_swarm
+algo: r2po
+seeds: [0, 1, 2]
+
+env:
+  n_drones: 10
+  dt: 0.1
+  episode_seconds: 20.0
+  k_neighbours: 4
+  constraint_randomization: true
+  p_heterogeneous: 0.6
+  tasks: {formation: 0.3, figure8: 0.3, swap: 0.4}
+  collision_filter:
+    enabled: true
+    d_safe: 0.25
+    z_scale: 2.0
+    gamma: 3.0
+    lookahead: 0.25
+    deadlock_bias: 0.1
+    iters: 8
+  downwash:
+    enabled: true
+  replay:
+    prob: 0.0
+  reward:
+    collision: 2.0
+    proximity: 0.5
+    intervention: 0.5
+
+r2po:
+  llm_model_name: ollama/gpt-oss:20b
+  features: compact
+  iterations: 60
+  warmup_episodes: 20
+  eval_episodes: 8
+  eval_seed: 100000
+  history_size: 200
+  optimum: 70.0
+  conservative_threshold: 55.0
+  search_step_size: 0.5
+  traj_stride: 10
+  ollama_num_ctx: 32768
