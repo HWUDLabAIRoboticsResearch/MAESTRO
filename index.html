@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAESTRO: swarm controller results</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e3e3e0;
+  --grid: #ececea;
+  --axis: #bdbdb8;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --text-muted: #8a8a8a;
+  --accent: #257de0;
+  --s-baseline: #9a9a9a;
+  --s-ppo: #257de0;
+  --s-r2po: #f47230;
+  --s-combo: #00b894;
+  --s-adapter: #f2a600;
+  --s-training: #ee7fac;
+  --q-r2po: #f47230;
+  --q-llm: #257de0;
+  --q-random: #8f8f8f;
+  --seq-0: #f0f6fe;
+  --seq-1: #cce3fd;
+  --seq-2: #9dc8f7;
+  --seq-3: #6aabf1;
+  --seq-4: #338ced;
+  --seq-5: #2370cd;
+  --seq-6: #1757ac;
+  --seq-7: #0e3d7e;
+  --good: #006c10;
+  --chip: #f0f0ee;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface-0: #121212;
+    --surface-1: #191919;
+    --border: #2e2e2e;
+    --grid: #262626;
+    --axis: #4a4a4a;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --text-muted: #7a7a7a;
+    --accent: #338ced;
+    --s-baseline: #7d7d7d;
+    --s-ppo: #338ced;
+    --s-r2po: #e76624;
+    --s-combo: #00a888;
+    --s-adapter: #d28e05;
+    --s-training: #e24d8b;
+    --q-r2po: #e76624;
+    --q-llm: #338ced;
+    --q-random: #8a8a8a;
+    --seq-0: #1d2733;
+    --seq-1: #0e3d7e;
+    --seq-2: #0f4a96;
+    --seq-3: #1757ac;
+    --seq-4: #1b64be;
+    --seq-5: #338ced;
+    --seq-6: #6aabf1;
+    --seq-7: #9dc8f7;
+    --good: #0aac23;
+    --chip: #242424;
+    --shadow: 0 1px 2px rgba(0,0,0,.4);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121212;
+  --surface-1: #191919;
+  --border: #2e2e2e;
+  --grid: #262626;
+  --axis: #4a4a4a;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --text-muted: #7a7a7a;
+  --accent: #338ced;
+  --s-baseline: #7d7d7d;
+  --s-ppo: #338ced;
+  --s-r2po: #e76624;
+  --s-combo: #00a888;
+  --s-adapter: #d28e05;
+  --s-training: #e24d8b;
+  --q-r2po: #e76624;
+  --q-llm: #338ced;
+  --q-random: #8a8a8a;
+  --seq-0: #1d2733;
+  --seq-1: #0e3d7e;
+  --seq-2: #0f4a96;
+  --seq-3: #1757ac;
+  --seq-4: #1b64be;
+  --seq-5: #338ced;
+  --seq-6: #6aabf1;
+  --seq-7: #9dc8f7;
+  --good: #0aac23;
+  --chip: #242424;
+  --shadow: 0 1px 2px rgba(0,0,0,.4);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); }
+header.top {
+  position: sticky; top: 0; z-index: 20;
+  background: color-mix(in srgb, var(--surface-0) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.top .wrap { display: flex; align-items: center; gap: 24px; height: 56px; }
+.brand { font-weight: 700; letter-spacing: .02em; }
+nav { display: flex; gap: 18px; flex: 1; overflow-x: auto; }
+nav a { color: var(--text-secondary); text-decoration: none; font-size: 14px; white-space: nowrap; }
+nav a:hover { color: var(--text-primary); }
+.theme-btn {
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px;
+}
+section { padding: 44px 0 8px; }
+h1 { font-size: 34px; line-height: 1.15; margin: 0 0 12px; letter-spacing: -.01em; }
+h2 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.005em; }
+h3 { font-size: 16px; margin: 0 0 6px; }
+.lede { color: var(--text-secondary); max-width: 780px; margin: 0 0 8px; font-size: 16px; }
+.sub { color: var(--text-secondary); max-width: 820px; margin: 0 0 18px; }
+.card {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow); padding: 20px;
+}
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
+.choice .when { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); font-weight: 600; }
+.choice .pick { font-size: 17px; font-weight: 650; margin: 6px 0 10px; }
+.choice .hero { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+.choice .hero small { font-size: 15px; font-weight: 500; color: var(--text-secondary); letter-spacing: 0; }
+.choice .vs { color: var(--text-secondary); font-size: 14px; margin-top: 8px; }
+.choice .why { font-size: 14px; margin-top: 12px; color: var(--text-primary); }
+.choice .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-top: 12px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.caveat { margin-top: 16px; font-size: 13px; color: var(--text-secondary); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 0 0 14px; }
+.seg { display: inline-flex; background: var(--chip); border-radius: 9px; padding: 3px; gap: 2px; }
+.seg button {
+  border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px;
+  padding: 6px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+}
+.seg button[aria-pressed="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: var(--surface-1);
+  color: var(--text-primary); border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.chip[aria-pressed="false"] { opacity: .45; }
+.chip[aria-pressed="false"] .swatch { background: transparent !important; outline: 1.5px solid var(--text-muted); }
+.label-sm { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.detail { position: sticky; top: 72px; }
+.detail .name { font-weight: 650; font-size: 16px; margin-bottom: 4px; }
+.detail .note { color: var(--text-secondary); font-size: 14px; margin-bottom: 14px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 14px; margin-bottom: 14px; }
+.kv span:nth-child(odd) { color: var(--text-secondary); }
+.kv span:nth-child(even) { font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
+.mini { width: 100%; }
+svg text { fill: var(--text-secondary); font-size: 12px; font-family: inherit; }
+svg .t-primary { fill: var(--text-primary); }
+svg .t-strong { fill: var(--text-primary); font-weight: 600; }
+.row-hit { cursor: pointer; }
+.row-hit:hover .row-bg, .row-hit.sel .row-bg { fill: var(--chip); }
+#tip {
+  position: fixed; pointer-events: none; z-index: 50; max-width: 340px;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 10px 12px; font-size: 13px;
+  opacity: 0; transition: opacity .08s;
+}
+#tip .tt { font-weight: 650; margin-bottom: 4px; display: flex; align-items: center; gap: 7px; }
+#tip .tk { display: grid; grid-template-columns: auto auto; gap: 2px 14px; }
+#tip .tk span:nth-child(odd) { color: var(--text-secondary); }
+#tip .tk span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+#tip .tn { color: var(--text-secondary); margin-top: 6px; }
+table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.data th, table.data td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: right; font-variant-numeric: tabular-nums; }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+table.data th { color: var(--text-secondary); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 56px; background: var(--surface-1); }
+.toggle-link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 13px; padding: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--text-secondary); margin: 4px 0 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.mk { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.mk.hollow { background: transparent !important; border: 2.5px solid; }
+.findings { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.finding h3 { display: flex; gap: 8px; align-items: baseline; }
+.finding p { margin: 0; color: var(--text-secondary); font-size: 14px; }
+.timeline { list-style: none; padding: 0; margin: 0; }
+.timeline li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); align-items: start; }
+.timeline .n { width: 22px; height: 22px; border-radius: 50%; background: var(--chip); font-size: 12px; display: grid; place-items: center; color: var(--text-secondary); font-weight: 600; }
+.timeline .what { font-weight: 600; }
+.timeline .res { color: var(--text-secondary); font-size: 14px; }
+.timeline .score { font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.verdict { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--text-secondary); margin-left: 6px; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.method { columns: 2; column-gap: 32px; font-size: 14px; color: var(--text-secondary); }
+.method p { margin: 0 0 12px; break-inside: avoid; }
+.method b { color: var(--text-primary); }
+footer { padding: 40px 0 60px; color: var(--text-muted); font-size: 13px; }
+@media (max-width: 900px) {
+  .choices, .findings { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+  .detail { position: static; }
+  .method { columns: 1; }
+  h1 { font-size: 27px; }
+}
+@media (forced-colors: active) {
+  .swatch, .mk { forced-color-adjust: none; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">MAESTRO</div>
+    <nav>
+      <a href="#choose">What to use</a>
+      <a href="#leaderboard">All controllers</a>
+      <a href="#tasks">By task</a>
+      <a href="#searches">Tuning searches</a>
+      <a href="#settings">What they chose</a>
+      <a href="#story">What we tried</a>
+      <a href="#method">Method</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button">Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+<section id="choose">
+  <div class="label-sm" id="updated"></div>
+  <h1>Which controller should a 10-drone swarm use?</h1>
+  <p class="lede">Every controller we trained or tuned, flown on the same unseen episodes in a point-mass simulator: 2 fleets of 10 drones, 6 tasks, 240 episodes per seed. Success means the swarm reached its targets with no two drones closer than 0.15 m.</p>
+  <div class="choices" id="choices"></div>
+  <p class="caveat">All results are from the point-mass simulator. Only the plain PPO policies have also been tested on Crazyflie dynamics in PyBullet (91.7%, 86.7% and 76.7% across seeds, filter on), and nothing has flown on hardware yet.</p>
+</section>
+
+<section id="leaderboard">
+  <h2>All controllers</h2>
+  <p class="sub">Pick what to compare. Hover a bar for every number, and click it to see that controller by task. Each value is the mean over 3 seeds unless the name says otherwise.</p>
+  <div class="controls">
+    <div class="seg" id="metricSeg"></div>
+    <button class="toggle-link" id="tableToggle" type="button">Show as table</button>
+  </div>
+  <div class="controls"><div class="chips" id="familyChips"></div></div>
+  <div class="grid2">
+    <div class="card" id="boardCard"><div id="board"></div><div id="boardTable" hidden></div></div>
+    <aside class="card detail" id="detail"></aside>
+  </div>
+</section>
+
+<section id="tasks">
+  <h2>Success by task, filter on</h2>
+  <p class="sub">Figure 8, chasing a moving target, is where most controllers lose points. Tuning the collision filter is what fixes it. The rows follow the family filter above.</p>
+  <div class="card"><div id="heat"></div></div>
+</section>
+
+<section id="searches">
+  <h2>Who tunes the adapter best: R2PO, an LLM or random search?</h2>
+  <p class="sub">The adapter is a handful of settings applied around a frozen PPO policy at run time, with no retraining. Each dot is one search run. Its best settings were tested on 240 unseen episodes for each of 3 PPO seeds; the line is the mean of the runs. Hover a dot for its settings and, for LLM runs, the LLM's own reasoning.</p>
+  <div class="controls">
+    <div class="seg" id="probSeg"></div>
+    <div class="seg" id="qmetricSeg"></div>
+  </div>
+  <div class="card"><div id="strip"></div><p class="caveat" id="stripNote"></p></div>
+  <div class="card" style="margin-top:16px">
+    <h3>How fast each search finds good settings</h3>
+    <p class="sub" style="margin-bottom:6px">Best validation score so far against settings evaluated. Every point is re-scored on the same 480 validation episodes, so the searches are compared on equal terms. R2PO's 20 random warm-up settings are not shown.</p>
+    <div class="legend" id="curveLegend"></div>
+    <div id="curves"></div>
+  </div>
+</section>
+
+<section id="settings">
+  <h2>What each search chose, flying without the filter</h2>
+  <p class="sub">The clearest difference is speed. Every LLM run sped the drones up, which works when the filter is there to brake for them. R2PO never did, and it pushed drones harder away from close neighbours.</p>
+  <div class="legend" id="settingsLegend"></div>
+  <div class="settings-grid" id="settingsGrid"></div>
+</section>
+
+<section id="story">
+  <h2>What we tried, in order</h2>
+  <p class="sub">Each step and what it showed. Success is with the collision filter on unless noted.</p>
+  <div class="card"><ol class="timeline" id="timeline"></ol></div>
+  <div class="findings" style="margin-top:16px" id="findings"></div>
+</section>
+
+<section id="method">
+  <h2>Method</h2>
+  <div class="card method">
+    <p><b>Simulator.</b> A batched point-mass model of Crazyflie drones in a Lighthouse arena, with downwash. Each controller outputs velocity commands, which are scaled by each drone's speed cap and kept inside its allowed box.</p>
+    <p><b>Tasks.</b> Formation, rows swap, pairs swap, shuffle swap, a moving figure 8, and antipodal swap, where every drone crosses to the opposite side. Two fleets of 10 drones, 20 episodes each, so 240 test episodes per seed.</p>
+    <p><b>Collision filter.</b> A control-barrier-function filter that brakes or sidesteps commands predicted to bring two drones closer than a safety distance. The same code is exported to the Crazyflies. "Filter off" flies the raw commands.</p>
+    <p><b>PPO.</b> Stable-Baselines3 PPO, 30M steps per seed, trained with the filter, collision replay and a swap curriculum.</p>
+    <p><b>R2PO.</b> A local LLM (gpt-oss:20b via Ollama) proposes the parameters of a 39-number linear policy, or of the adapter, as unnamed numbers. A critic LLM reviews one flight and revises them, and the better proposal is kept.</p>
+    <p><b>Adapter.</b> Command adjustments around frozen PPO (speed, lead on a moving target, extra pull to the target, push away from close neighbours and its radius), plus 4 filter settings when the filter is on.</p>
+    <p><b>Fair comparison.</b> Searches are scored on validation episodes (seeds from 30000) and tested once on the benchmark episodes (seed 20000), so nothing is tuned on the test. Filter-on adapters were tuned around one PPO seed and applied unchanged to the other two.</p>
+    <p><b>Noise.</b> A mean over 3 seeds covers 720 episodes, so 1 episode is about 0.14 points. Differences under about 1 point between filter-on results are within noise.</p>
+  </div>
+</section>
+</main>
+
+<footer class="wrap">Data from the benchmark CSVs and run folders in the MAESTRO repository. Built with <code>site/build.py</code>.</footer>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, attrs = {}) {
+  const t = el("text", { x, y, ...attrs }, parent);
+  t.textContent = s;
+  return t;
+}
+const fmt = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
+const pct = v => v == null ? "–" : `${fmt(v)}%`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const tip = $("#tip");
+function showTip(e, html) {
+  tip.innerHTML = html;
+  tip.style.opacity = 1;
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + w > innerWidth - 8) x = e.clientX - w - pad;
+  if (y + h > innerHeight - 8) y = e.clientY - h - pad;
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+}
+function hideTip() { tip.style.opacity = 0; }
+const kv = pairs => `<div class="tk">${pairs.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("")}</div>`;
+
+const FAM_VAR = { baseline: "--s-baseline", ppo: "--s-ppo", training: "--s-training", r2po: "--s-r2po", adapter: "--s-adapter", combo: "--s-combo" };
+const famColor = f => `var(${FAM_VAR[f]})`;
+const SEARCHERS = [
+  { id: "R2PO", color: "var(--q-r2po)", hollow: false, dash: "" },
+  { id: "Random search, R2PO's budget", color: "var(--q-random)", hollow: false, dash: "" },
+  { id: "LLM + flight traces", color: "var(--q-llm)", hollow: false, dash: "" },
+  { id: "Random search", color: "var(--q-random)", hollow: true, dash: "5 4" },
+  { id: "LLM", color: "var(--q-llm)", hollow: true, dash: "5 4" },
+];
+const SHORT = { "R2PO": "R2PO", "Random search, R2PO's budget": "Random, budget", "LLM + flight traces": "LLM + traces", "Random search": "Random", "LLM": "LLM" };
+const sq = id => SEARCHERS.find(s => s.id === id);
+const TASK_LABEL = { formation: "Formation", rows: "Rows swap", pairs: "Pairs swap", shuffle: "Shuffle swap", figure8: "Figure 8", antipodal: "Antipodal swap" };
+
+const METRICS = [
+  { id: "on", label: "Success, filter on", unit: "%", max: 100, better: "high", d: 1 },
+  { id: "off", label: "Success, filter off", unit: "%", max: 100, better: "high", d: 1 },
+  { id: "col_off", label: "Collisions, filter off", unit: "", max: null, better: "low", d: 2 },
+  { id: "sep_m", label: "Closest approach", unit: " m", max: null, better: "high", d: 2 },
+  { id: "err_cm", label: "Final error", unit: " cm", max: null, better: "low", d: 1 },
+];
+const state = { metric: "on", fams: new Set(), sel: null, table: false, prob: "off", qmetric: "success", sortKey: null, sortDir: -1 };
+
+function seg(container, items, get, set) {
+  container.innerHTML = "";
+  for (const it of items) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = it.label;
+    b.setAttribute("aria-pressed", get() === it.id);
+    b.onclick = () => { set(it.id); seg(container, items, get, set); };
+    container.appendChild(b);
+  }
+}
+
+let D;
+fetch("data.json").then(r => r.json()).then(d => {
+  D = d;
+  D.leaderboard.forEach((r, i) => r.idx = i);
+  D.families.forEach(f => state.fams.add(f.id));
+  state.sel = D.leaderboard.find(r => r.family === "ppo") || D.leaderboard[0];
+  $("#updated").textContent = `Results as of ${D.updated}`;
+  renderChoices();
+  seg($("#metricSeg"), METRICS, () => state.metric, v => { state.metric = v; renderBoard(); });
+  renderChips();
+  seg($("#probSeg"), [{ id: "off", label: "Flying without the filter" }, { id: "on", label: "Flying with the filter" }, { id: "off_ppo1", label: "Without the filter, tuned on PPO seed 1" }], () => state.prob, v => { state.prob = v; renderStrip(); renderCurves(); });
+  seg($("#qmetricSeg"), [{ id: "success", label: "Success" }, { id: "collisions", label: "Collisions per episode" }], () => state.qmetric, v => { state.qmetric = v; renderStrip(); });
+  $("#tableToggle").onclick = () => { state.table = !state.table; renderBoard(); };
+  renderAll();
+  addEventListener("resize", debounce(renderAll, 120));
+});
+function debounce(f, ms) { let t; return () => { clearTimeout(t); t = setTimeout(f, ms); }; }
+function renderAll() { renderBoard(); renderHeat(); renderStrip(); renderCurves(); renderSettings(); renderStory(); }
+
+function find(sub) { return D.leaderboard.find(r => r.name.includes(sub)); }
+function renderChoices() {
+  const ppo = find("second 3 seeds, final");
+  const llm = find("LLM-tuned adapter"), rnd = find("random-search adapter"), r2on = find("R2PO-tuned adapter,");
+  const r2off = find("flying without the filter");
+  const lo = Math.min(llm.on, rnd.on, r2on.on), hi = Math.max(llm.on, rnd.on, r2on.on);
+  const cards = [
+    { when: "Flying with the collision filter", pick: "PPO + an adapter tuned with the filter on", hero: `${fmt(lo)}–${fmt(hi)}<small>% success</small>`, vs: `PPO alone: ${pct(ppo.on)}`, why: "Retuning the filter to brake later but harder fixes figure 8. An LLM, random search and R2PO all get here, so use whichever is easiest.", fam: "adapter" },
+    { when: "Flying without the filter", pick: "PPO + R2PO-tuned adapter, filter-off settings", hero: `${fmt(r2off.off)}<small>% success</small>`, vs: `PPO alone: ${pct(ppo.off)} · collisions ${fmt(ppo.col_off, 2)} → ${fmt(r2off.col_off, 2)} per episode`, why: "Here R2PO clearly beats an LLM and random search, even with the same budget and information. Antipodal swaps are still its weak spot.", fam: "combo" },
+    { when: "No tuning step at all", pick: "PPO trained with the filter", hero: `${fmt(ppo.on)}<small>% success</small>`, vs: `Best R2PO policy alone: ${pct(D.leaderboard.filter(r => r.family === "r2po").reduce((m, r) => Math.max(m, r.on), 0))}`, why: "The strongest trained controller. R2PO alone, PPO trained on top of R2PO, and the filter-independence training variants all fall short of it.", fam: "ppo" },
+  ];
+  $("#choices").innerHTML = cards.map(c => `
+    <div class="card choice">
+      <div class="when">${c.when}</div>
+      <div class="pick">${c.pick}</div>
+      <div class="hero">${c.hero}</div>
+      <div class="vs">${c.vs}</div>
+      <div class="why">${c.why}</div>
+      <div class="tag"><span class="swatch" style="background:${famColor(c.fam)}"></span>${D.families.find(f => f.id === c.fam).label}</div>
+    </div>`).join("");
+}
+
+function renderChips() {
+  const box = $("#familyChips");
+  box.innerHTML = "";
+  for (const f of D.families) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.setAttribute("aria-pressed", state.fams.has(f.id));
+    b.innerHTML = `<span class="swatch" style="background:${famColor(f.id)}"></span>${f.label}`;
+    b.onclick = () => {
+      if (state.fams.has(f.id) && state.fams.size > 1) state.fams.delete(f.id); else state.fams.add(f.id);
+      renderChips(); renderBoard(); renderHeat();
+    };
+    box.appendChild(b);
+  }
+}
+
+function boardRows() {
+  const m = METRICS.find(x => x.id === state.metric);
+  const rows = D.leaderboard.filter(r => state.fams.has(r.family));
+  const has = rows.filter(r => r[m.id] != null), none = rows.filter(r => r[m.id] == null);
+  has.sort((a, b) => m.better === "high" ? b[m.id] - a[m.id] : a[m.id] - b[m.id]);
+  return { m, rows: has, none };
+}
+
+function rowTip(r) {
+  return `<div class="tt"><span class="swatch" style="background:${famColor(r.family)}"></span>${esc(r.name)}</div>` +
+    kv([["Success, filter on", pct(r.on)], ["Success, filter off", r.off == null ? "same as PPO" : pct(r.off)],
+        ["Collisions per episode, filter off", r.col_off == null ? "same as PPO" : fmt(r.col_off, 2)],
+        ["Closest approach, worst episode", r.sep_m == null ? "–" : `${fmt(r.sep_m, 2)} m`], ["Final error", r.err_cm == null ? "–" : `${fmt(r.err_cm)} cm`],
+        ["Each seed, filter on", r.seeds.length ? r.seeds.map(v => fmt(v)).join(" / ") : "n/a"]]) +
+    (r.note ? `<div class="tn">${esc(r.note)}</div>` : "");
+}
+
+function renderBoard() {
+  const { m, rows, none } = boardRows();
+  $("#tableToggle").textContent = state.table ? "Show as chart" : "Show as table";
+  $("#board").hidden = state.table;
+  $("#boardTable").hidden = !state.table;
+  if (state.table) { renderTable(); renderDetail(); return; }
+  const host = $("#board");
+  host.innerHTML = "";
+  const W = host.clientWidth || 760;
+  const labelW = Math.min(380, Math.max(220, W * 0.48)), valW = 58, rowH = 26, top = 24;
+  const plotW = W - labelW - valW - 8;
+  const H = top + rows.length * rowH + 8;
+  const svg = el("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${m.label} for each controller` }, host);
+  const max = m.max || Math.max(...rows.map(r => r[m.id])) * 1.08;
+  const x = v => labelW + (v / max) * plotW;
+  const ticks = m.max ? [0, 25, 50, 75, 100] : niceTicks(max);
+  for (const t of ticks) {
+    el("line", { x1: x(t), x2: x(t), y1: top - 6, y2: H - 6, stroke: "var(--grid)" }, svg);
+    txt(svg, x(t), 12, `${t}${m.unit.trim() === "%" ? "%" : ""}`, { "text-anchor": "middle" });
+  }
+  const ppo = find("second 3 seeds, final");
+  if (ppo && ppo[m.id] != null) {
+    el("line", { x1: x(ppo[m.id]), x2: x(ppo[m.id]), y1: top - 6, y2: H - 6, stroke: "var(--axis)", "stroke-dasharray": "4 4" }, svg);
+  }
+  rows.forEach((r, i) => {
+    const y = top + i * rowH;
+    const g = el("g", { class: "row-hit" + (state.sel && state.sel.idx === r.idx ? " sel" : ""), tabindex: 0 }, svg);
+    el("rect", { class: "row-bg", x: 0, y, width: W, height: rowH, rx: 6, fill: "transparent" }, g);
+    const name = r.name.length > 52 ? r.name.slice(0, 50) + "…" : r.name;
+    txt(g, labelW - 10, y + rowH / 2 + 4, name, { "text-anchor": "end", class: "t-primary" });
+    const bw = Math.max(2, x(r[m.id]) - labelW);
+    el("path", { d: barPath(labelW, y + 6, bw, rowH - 12, 4), fill: famColor(r.family) }, g);
+    txt(g, labelW + bw + 6, y + rowH / 2 + 4, `${fmt(r[m.id], m.d)}${m.unit}`, { class: "t-strong" });
+    g.addEventListener("mousemove", e => showTip(e, rowTip(r)));
+    g.addEventListener("mouseleave", hideTip);
+    const pick = () => { state.sel = r; renderBoard(); renderHeat(); };
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+  });
+  if (none.length) {
+    const p = document.createElement("p");
+    p.className = "caveat";
+    p.textContent = `Not shown: ${none.map(r => r.name).join("; ")} (filter settings do nothing with the filter off, so these match plain PPO).`;
+    host.appendChild(p);
+  }
+  const lg = document.createElement("p");
+  lg.className = "caveat";
+  lg.textContent = `Dashed line: plain PPO (second 3 seeds, final model). ${m.better === "high" ? "Higher" : "Lower"} is better.`;
+  host.appendChild(lg);
+  renderDetail();
+}
+function barPath(x, y, w, h, r) {
+  r = Math.min(r, w, h / 2);
+  return `M${x},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} H${x} Z`;
+}
+function niceTicks(max) {
+  const step = Math.pow(10, Math.floor(Math.log10(max / 4)));
+  const s = [1, 2, 2.5, 5, 10].map(k => k * step).find(k => max / k <= 5);
+  const out = [];
+  for (let v = 0; v <= max + 1e-9; v += s) out.push(+v.toFixed(6));
+  return out;
+}
+
+function renderTable() {
+  const cols = [["name", "Controller"], ["on", "Filter on"], ["off", "Filter off"], ["col_off", "Collisions, off"], ["sep_m", "Closest (m)"], ["err_cm", "Error (cm)"], ...D.tasks.map(t => ["t_" + t, TASK_LABEL[t]])];
+  let rows = D.leaderboard.filter(r => state.fams.has(r.family));
+  const key = state.sortKey || state.metric;
+  const val = (r, k) => k.startsWith("t_") ? (r.tasks || {})[k.slice(2)] : r[k];
+  rows = rows.slice().sort((a, b) => {
+    const va = val(a, key), vb = val(b, key);
+    if (key === "name") return state.sortDir * String(va).localeCompare(String(vb)) * -1;
+    return ((vb ?? -1e9) - (va ?? -1e9)) * (state.sortDir === -1 ? 1 : -1);
+  });
+  const head = cols.map(([k, l]) => `<th data-k="${k}">${l}${k === key ? (state.sortDir === -1 ? " ↓" : " ↑") : ""}</th>`).join("");
+  const body = rows.map(r => `<tr><td><span class="swatch" style="background:${famColor(r.family)};margin-right:7px"></span>${esc(r.name)}</td>${cols.slice(1).map(([k]) => { const v = val(r, k); return `<td>${v == null ? "–" : fmt(v, k === "col_off" || k === "sep_m" ? 2 : k.startsWith("t_") ? 0 : 1)}</td>`; }).join("")}</tr>`).join("");
+  $("#boardTable").innerHTML = `<div style="overflow-x:auto"><table class="data"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  $("#boardTable").querySelectorAll("th").forEach(th => th.onclick = () => {
+    const k = th.dataset.k;
+    state.sortDir = state.sortKey === k ? -state.sortDir : -1;
+    state.sortKey = k;
+    renderTable();
+  });
+}
+
+function renderDetail() {
+  const r = state.sel;
+  const box = $("#detail");
+  if (!r) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="label-sm" style="display:flex;gap:6px;align-items:center"><span class="swatch" style="background:${famColor(r.family)}"></span>${D.families.find(f => f.id === r.family).label}</div>
+    <div class="name">${esc(r.name)}</div>
+    <div class="note">${esc(r.note || "")}${r.config ? ` Config: <code>${esc(r.config)}</code>.` : ""}</div>
+    <div class="kv">
+      <span>Success, filter on</span><span>${pct(r.on)}</span>
+      <span>Success, filter off</span><span>${r.off == null ? "same as PPO" : pct(r.off)}</span>
+      <span>Collisions per episode, off</span><span>${r.col_off == null ? "same as PPO" : fmt(r.col_off, 2)}</span>
+      <span>Closest approach</span><span>${r.sep_m == null ? "–" : fmt(r.sep_m, 2) + " m"}</span>
+      <span>Each seed, filter on</span><span>${r.seeds.length ? r.seeds.map(v => fmt(v)).join(" / ") : "n/a"}</span>
+    </div>
+    <div class="label-sm" style="margin-bottom:4px">By task, filter on</div>
+    <div id="miniTasks"></div>`;
+  if (!r.tasks) return;
+  const host = $("#miniTasks");
+  const W = host.clientWidth || 300, rowH = 24, labW = 104;
+  const svg = el("svg", { width: W, height: D.tasks.length * rowH + 4, class: "mini", role: "img", "aria-label": "Success by task" }, host);
+  const ppo = find("second 3 seeds, final");
+  D.tasks.forEach((t, i) => {
+    const v = r.tasks[t], y = i * rowH;
+    txt(svg, 0, y + 16, TASK_LABEL[t], { class: "t-primary" });
+    const pw = W - labW - 44, bw = Math.max(2, v / 100 * pw);
+    el("rect", { x: labW, y: y + 6, width: pw, height: rowH - 12, rx: 4, fill: "var(--grid)" }, svg);
+    el("path", { d: barPath(labW, y + 6, bw, rowH - 12, 4), fill: famColor(r.family) }, svg);
+    if (ppo && ppo !== r) el("line", { x1: labW + ppo.tasks[t] / 100 * pw, x2: labW + ppo.tasks[t] / 100 * pw, y1: y + 3, y2: y + rowH - 3, stroke: "var(--text-primary)", "stroke-width": 2 }, svg);
+    txt(svg, W - 2, y + 16, `${v}%`, { "text-anchor": "end", class: "t-strong" });
+  });
+  const p = document.createElement("p");
+  p.className = "caveat";
+  p.style.margin = "6px 0 0";
+  p.textContent = ppo !== r ? "Tick: plain PPO on the same task." : "";
+  host.appendChild(p);
+}
+
+function renderHeat() {
+  const host = $("#heat");
+  host.innerHTML = "";
+  const rows = D.leaderboard.filter(r => state.fams.has(r.family) && r.tasks).slice().sort((a, b) => b.on - a.on);
+  const W = host.clientWidth || 900;
+  const labW = Math.min(340, Math.max(180, W * 0.36)), top = 30, rowH = 24;
+  const cw = (W - labW) / D.tasks.length;
+  const svg = el("svg", { width: W, height: top + rows.length * rowH + 4, role: "img", "aria-label": "Success by task for each controller" }, host);
+  D.tasks.forEach((t, j) => txt(svg, labW + j * cw + cw / 2, 18, TASK_LABEL[t], { "text-anchor": "middle", class: "t-primary" }));
+  const steps = ["--seq-0", "--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5", "--seq-6", "--seq-7"];
+  const bins = [40, 55, 70, 80, 88, 94, 98];
+  const shade = v => steps[bins.filter(b => v >= b).length];
+  rows.forEach((r, i) => {
+    const y = top + i * rowH;
+    const name = r.name.length > 52 ? r.name.slice(0, 50) + "…" : r.name;
+    txt(svg, labW - 10, y + rowH / 2 + 4, name, { "text-anchor": "end", class: state.sel && state.sel.idx === r.idx ? "t-strong" : "t-primary" });
+    D.tasks.forEach((t, j) => {
+      const v = r.tasks[t];
+      const sh = shade(v);
+      const g = el("g", {}, svg);
+      el("rect", { x: labW + j * cw + 1, y: y + 1, width: cw - 2, height: rowH - 2, rx: 4, fill: `var(${sh})` }, g);
+      const fill = lum(css(sh)) > 0.4 ? "#191919" : "#ffffff";
+      txt(g, labW + j * cw + cw / 2, y + rowH / 2 + 4, `${v}%`, { "text-anchor": "middle", style: `fill:${fill}` });
+      g.addEventListener("mousemove", e => showTip(e, `<div class="tt"><span class="swatch" style="background:${famColor(r.family)}"></span>${esc(r.name)}</div>${kv([[TASK_LABEL[t], `${v}%`], ["All tasks, filter on", pct(r.on)]])}`));
+      g.addEventListener("mouseleave", hideTip);
+    });
+  });
+}
+function lum(hex) {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function matchTheme() {
+  const t = document.documentElement.dataset.theme;
+  if (t) return t === "dark";
+  return matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function runTip(s) {
+  const t = s.test[s.problem === "on" ? "on" : "off"];
+  const q = sq(s.searcher);
+  const lines = [["Success", pct(t.success)], ["Each PPO seed", t.seeds.map(v => fmt(v)).join(" / ")], ["Collisions per episode", fmt(t.collisions, 2)], ["Closest approach", `${fmt(t.closest_m, 2)} m`], ["Validation score", pct(s.validation)]];
+  const set = Object.entries(s.adapter || {}).map(([k, v]) => `${k.replace("_", " ")} ${v}`).join(", ");
+  const fil = Object.entries(s.filter || {}).map(([k, v]) => `${k.replace("_", " ")} ${v}`).join(", ");
+  return `<div class="tt"><span class="mk${q.hollow ? " hollow" : ""}" style="background:${q.color};border-color:${q.color}"></span>${esc(s.searcher)}, run ${s.run}</div>${kv(lines)}` +
+    `<div class="tn">Commands: ${esc(set)}${fil ? `<br>Filter: ${esc(fil)}` : ""}</div>` +
+    (s.reason ? `<div class="tn"><i>The LLM's reasoning:</i> “${esc(s.reason.length > 300 ? s.reason.slice(0, 298) + "…" : s.reason)}”</div>` : "");
+}
+
+function renderStrip() {
+  const host = $("#strip");
+  host.innerHTML = "";
+  const runs = D.searches.filter(s => s.problem === state.prob);
+  const key = state.prob === "on" ? "on" : "off";
+  const groups = SEARCHERS.filter(q => runs.some(s => s.searcher === q.id));
+  const col = state.qmetric === "collisions";
+  const W = host.clientWidth || 900, H = 330, L = 54, R = 120, T = 16, B = 56;
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Test results of each search run" }, host);
+  const vals = runs.map(s => col ? s.test[key].collisions : s.test[key].success);
+  const ref = col ? D.ppo[key].collisions : D.ppo[key].success;
+  let lo, hi;
+  if (col) { lo = 0; hi = Math.max(...vals, ref) * 1.1; }
+  else { lo = Math.max(0, Math.floor((Math.min(...vals, ref) - 5) / 10) * 10); hi = 100; }
+  if (state.prob === "on" && !col) lo = 90;
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const ticks = col ? niceTicks(hi) : (state.prob === "on" ? [90, 92, 94, 96, 98, 100] : range(lo, 100, 10));
+  for (const t of ticks) {
+    el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: "var(--grid)" }, svg);
+    txt(svg, L - 8, y(t) + 4, col ? fmt(t, 1) : `${t}%`, { "text-anchor": "end" });
+  }
+  const bw = (W - L - R) / groups.length;
+  if (ref >= lo && ref <= hi) {
+    el("line", { x1: L, x2: W - R, y1: y(ref), y2: y(ref), stroke: "var(--axis)", "stroke-dasharray": "4 4" }, svg);
+    txt(svg, W - R + 8, y(ref) + 4, `PPO alone ${col ? fmt(ref, 2) : pct(ref)}`);
+  }
+  groups.forEach((q, i) => {
+    const cx = L + bw * i + bw / 2;
+    const rs = runs.filter(s => s.searcher === q.id);
+    const vs = rs.map(s => col ? s.test[key].collisions : s.test[key].success);
+    const mean = vs.reduce((a, b) => a + b, 0) / vs.length;
+    el("line", { x1: cx - 34, x2: cx + 34, y1: y(mean), y2: y(mean), stroke: q.color, "stroke-width": 3, "stroke-linecap": "round" }, svg);
+    txt(svg, cx + 40, y(mean) + 4, col ? fmt(mean, 2) : pct(mean), { class: "t-strong" });
+    const label = q.id.replace("Random search, R2PO's budget", "Random search,\nR2PO's budget").replace("LLM + flight traces", "LLM +\nflight traces");
+    label.split("\n").forEach((ln, k) => txt(svg, cx, H - B + 22 + k * 15, ln, { "text-anchor": "middle", class: "t-primary" }));
+    rs.forEach((s, k) => {
+      const v = vs[k];
+      const dx = rs.length > 1 ? (k - (rs.length - 1) / 2) * 13 : 0;
+      const c = el("circle", { cx: cx + dx, cy: y(v), r: 6.5, fill: q.hollow ? "var(--surface-1)" : q.color, stroke: q.hollow ? q.color : "var(--surface-1)", "stroke-width": q.hollow ? 2.5 : 2, style: "cursor:pointer" }, svg);
+      const hit = el("circle", { cx: cx + dx, cy: y(v), r: 12, fill: "transparent", style: "cursor:pointer" }, svg);
+      hit.addEventListener("mousemove", e => { c.setAttribute("r", 8); showTip(e, runTip(s)); });
+      hit.addEventListener("mouseleave", () => { c.setAttribute("r", 6.5); hideTip(); });
+    });
+  });
+  const notes = {
+    off: "R2PO's worst run beats every other search's best run. Giving random search R2PO's exact budget, or showing the LLM the same flights R2PO's critic sees, narrows the gap but doesn't close it.",
+    on: "With the filter on, all three searches reach about 99.5%. The gaps are 1–2 episodes out of 720, which is noise.",
+    off_ppo1: "Tuning around a different PPO model (seed 1) gives the same picture: R2PO stays about 17 points ahead of random search.",
+  };
+  $("#stripNote").textContent = notes[state.prob];
+}
+function range(a, b, s) { const o = []; for (let v = a; v <= b + 1e-9; v += s) o.push(v); return o; }
+
+function renderCurves() {
+  const host = $("#curves");
+  host.innerHTML = "";
+  const runs = D.searches.filter(s => s.problem === state.prob && s.curve);
+  const groups = SEARCHERS.filter(q => runs.some(s => s.searcher === q.id));
+  $("#curveLegend").innerHTML = groups.map(q => `<span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="${q.color}" stroke-width="2.5" stroke-dasharray="${q.dash}"/></svg>${esc(q.id)}</span>`).join("");
+  const W = host.clientWidth || 900, H = 300, L = 54, R = 20, T = 12, B = 36;
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Best validation score so far against settings evaluated" }, host);
+  const xmax = Math.max(...runs.map(s => s.curve.length)) - 1;
+  const all = runs.flatMap(s => s.curve);
+  const lo = state.prob === "on" ? 95 : Math.floor(Math.min(...all) / 10) * 10, hi = 100;
+  const x = i => L + (i / xmax) * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  for (const t of (state.prob === "on" ? [95, 96, 97, 98, 99, 100] : range(lo, 100, 10))) {
+    el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: "var(--grid)" }, svg);
+    txt(svg, L - 8, y(t) + 4, `${t}%`, { "text-anchor": "end" });
+  }
+  for (const t of niceTicks(xmax)) txt(svg, x(t), H - B + 18, t, { "text-anchor": "middle" });
+  txt(svg, L + (W - L - R) / 2, H - 4, "Settings evaluated", { "text-anchor": "middle" });
+  const paths = [];
+  for (const s of runs) {
+    const q = sq(s.searcher);
+    let d = "";
+    s.curve.forEach((v, i) => { d += i === 0 ? `M${x(i)},${y(v)}` : ` H${x(i)} V${y(v)}`; });
+    const p = el("path", { d, fill: "none", stroke: q.color, "stroke-width": 2, "stroke-dasharray": q.dash, opacity: .9 }, svg);
+    paths.push({ s, p });
+  }
+  const cross = el("line", { y1: T, y2: H - B, stroke: "var(--axis)", opacity: 0 }, svg);
+  const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", e => {
+    const box = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(xmax, Math.round(((e.clientX - box.left) - L) / (W - L - R) * xmax)));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", 1);
+    const lines = paths.map(({ s }) => [`${s.searcher}, run ${s.run}`, s.curve[Math.min(i, s.curve.length - 1)]]).sort((a, b) => b[1] - a[1]);
+    showTip(e, `<div class="tt">After ${i} settings</div>${kv(lines.map(([k, v]) => [esc(k), pct(v)]))}`);
+  });
+  hit.addEventListener("mouseleave", () => { cross.setAttribute("opacity", 0); hideTip(); });
+}
+
+function renderSettings() {
+  const grid = $("#settingsGrid");
+  grid.innerHTML = "";
+  const runs = D.searches.filter(s => s.problem === "off" || s.problem === "off_ppo1");
+  const groups = SEARCHERS;
+  $("#settingsLegend").innerHTML = groups.map(q => `<span><span class="mk${q.hollow ? " hollow" : ""}" style="background:${q.color};border-color:${q.color}"></span>${esc(q.id)}</span>`).join("") + `<span style="color:var(--text-muted)">Includes the runs tuned on PPO seed 1.</span>`;
+  const SET = [
+    { k: "speed", label: "Speed", range: [0.5, 1.5], unit: "× PPO's command", note: "Below 1 slows the drones down." },
+    { k: "sep", label: "Push away from close neighbours", range: [0, 2], unit: "strength" },
+    { k: "sep_radius", label: "Radius of that push", range: [0.2, 0.8], unit: "m" },
+    { k: "lead", label: "Lead on a moving target", range: [0, 1], unit: "share of target velocity" },
+    { k: "track", label: "Extra pull towards the target", range: [0, 2], unit: "gain" },
+  ];
+  for (const st of SET) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `<h3>${st.label}</h3><div class="caveat" style="margin:0 0 6px">${st.unit}${st.note ? " · " + st.note : ""}</div>`;
+    grid.appendChild(card);
+    const W = card.clientWidth - 40 || 300, rowH = 22, L = 140, R = 12;
+    const svg = el("svg", { width: W, height: groups.length * rowH + 26, role: "img", "aria-label": `${st.label} chosen by each search run` }, card);
+    const x = v => L + (v - st.range[0]) / (st.range[1] - st.range[0]) * (W - L - R);
+    const yb = groups.length * rowH + 4;
+    for (const t of [st.range[0], (st.range[0] + st.range[1]) / 2, st.range[1]]) {
+      el("line", { x1: x(t), x2: x(t), y1: 0, y2: yb, stroke: "var(--grid)" }, svg);
+      txt(svg, x(t), yb + 16, +t.toFixed(2), { "text-anchor": "middle" });
+    }
+    if (st.k === "speed") el("line", { x1: x(1), x2: x(1), y1: 0, y2: yb, stroke: "var(--axis)", "stroke-dasharray": "4 4" }, svg);
+    groups.forEach((q, i) => {
+      const y = i * rowH + rowH / 2 + 2;
+      txt(svg, L - 10, y + 4, SHORT[q.id], { "text-anchor": "end", class: "t-primary" });
+      runs.filter(s => s.searcher === q.id).forEach(s => {
+        const v = s.adapter[st.k];
+        const c = el("circle", { cx: x(v), cy: y, r: 6, fill: q.hollow ? "var(--surface-1)" : q.color, stroke: q.hollow ? q.color : "var(--surface-1)", "stroke-width": q.hollow ? 2.5 : 2 }, svg);
+        const hit = el("circle", { cx: x(v), cy: y, r: 11, fill: "transparent" }, svg);
+        hit.addEventListener("mousemove", e => showTip(e, `<div class="tt">${esc(s.searcher)}, run ${s.run}${s.problem === "off_ppo1" ? " (PPO seed 1)" : ""}</div>${kv([[st.label, v], ["Test success, filter off", pct(s.test.off.success)]])}`));
+        hit.addEventListener("mouseleave", hideTip);
+      });
+    });
+  }
+}
+
+function renderStory() {
+  const L = D.leaderboard;
+  const g = s => find(s);
+  const ppo2 = g("second 3 seeds, final");
+  const steps = [
+    { what: "PPO trained with the collision filter", res: "The baseline. Two sets of 3 seeds agree within noise.", score: `${pct(g("first 3 seeds").on)} / ${pct(ppo2.on)}`, v: "baseline" },
+    { what: "R2PO alone: an LLM tunes a 39-number linear policy", res: "Beats greedy but never PPO. Seeds swing from 34% to 92.5%. More iterations and high reasoning effort didn't close the gap.", score: `best ${pct(Math.max(...L.filter(r => r.family === "r2po").map(r => r.on)))}`, v: "no" },
+    { what: "PPO trained on top of the best frozen R2PO policy", res: "Learns faster at the start but ends barely above its R2PO base.", score: pct(g("Residual PPO").on), v: "no" },
+    { what: "LLM tuning PPO's reward", res: "Stopped after a noise check: short trials couldn't rank settings.", score: "stopped", v: "no" },
+    { what: "Training PPO to need the filter less", res: "Shield distillation halves collisions without the filter but costs 2–3 points with it, mostly on figure 8.", score: `off: up to ${pct(Math.max(...L.filter(r => r.family === "training").map(r => r.off || 0)))}`, v: "mixed" },
+    { what: "Adapter around frozen PPO, tuned with the filter on", res: "The best result with the filter on. An LLM, random search and R2PO all reach it.", score: (() => { const v = [g("LLM-tuned adapter").on, g("random-search adapter").on, g("R2PO-tuned adapter,").on]; return `${fmt(Math.min(...v))}–${fmt(Math.max(...v))}%`; })(), v: "yes" },
+    { what: "Adapter tuned by R2PO for flying without the filter", res: "The best result without the filter, and the one place R2PO clearly beats the alternatives.", score: `off: ${pct(g("flying without the filter").off)}`, v: "yes" },
+  ];
+  const V = { yes: "✓ Worth it", no: "✕ Didn't beat PPO", mixed: "◐ Trade-off", baseline: "● Baseline" };
+  $("#timeline").innerHTML = steps.map((s, i) => `<li><span class="n">${i + 1}</span><div><div class="what">${s.what}<span class="verdict">${V[s.v]}</span></div><div class="res">${s.res}</div></div><div class="score">${s.score}</div></li>`).join("");
+  const findings = [
+    ["The default collision filter was too cautious.", "Retuning it to brake later but harder lifts PPO from 94.2% to 98.8% on its own, and fixes figure 8."],
+    ["Without the filter, how a search reasons matters.", "R2PO sees the settings only as unnamed numbers. The plain LLM sees their names and keeps speeding the drones up, which is the wrong move when nothing brakes for them."],
+    ["R2PO works best as a tuner, not a controller.", "As a controller it can't beat PPO. Tuning a few settings around a trained PPO policy, it gives the best filter-off result with no retraining."],
+    ["Seeds vary a lot.", "Identical training settings can differ by several points, so we report means over 3 seeds and test every search on unseen episodes."],
+  ];
+  $("#findings").innerHTML = findings.map(([h, p]) => `<div class="card finding"><h3>${h}</h3><p>${p}</p></div>`).join("");
+}
+
+const themeBtn = $("#themeBtn");
+function setThemeLabel() { themeBtn.textContent = matchTheme() ? "Light theme" : "Dark theme"; }
+themeBtn.onclick = () => {
+  document.documentElement.dataset.theme = matchTheme() ? "light" : "dark";
+  setThemeLabel();
+  if (D) renderAll();
+};
+setThemeLabel();
+</script>
+</body>
+</html>
