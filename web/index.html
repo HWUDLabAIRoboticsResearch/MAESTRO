@@ -270,7 +270,7 @@ footer { padding: 40px 0 60px; color: var(--text-muted); font-size: 13px; }
 </section>
 
 <section id="searches">
-  <h2>Who tunes the adapter best: R2PO, an LLM or random search?</h2>
+  <h2>Who tunes the adapter best: standard optimisers, R2PO, an LLM or random search?</h2>
   <p class="sub">The adapter is a handful of settings applied around a frozen PPO policy at run time, with no retraining. Each dot is one search run. Its best settings were tested on 240 unseen episodes for each of 3 PPO seeds; the line is the mean of the runs. Hover a dot for its settings and, for LLM runs, the LLM's own reasoning.</p>
   <div class="controls">
     <div class="seg" id="probSeg"></div>
@@ -279,7 +279,7 @@ footer { padding: 40px 0 60px; color: var(--text-muted); font-size: 13px; }
   <div class="card"><div id="strip"></div><p class="caveat" id="stripNote"></p></div>
   <div class="card" style="margin-top:16px">
     <h3>How fast each search finds good settings</h3>
-    <p class="sub" style="margin-bottom:6px">Best validation score so far against settings evaluated. Every point is re-scored on the same 480 validation episodes, so the searches are compared on equal terms. R2PO's 20 random warm-up settings are not shown.</p>
+    <p class="sub" style="margin-bottom:6px">Best validation score so far against settings evaluated. Every point is re-scored on the same 480 validation episodes, so the searches are compared on equal terms. R2PO's 20 random warm-up settings are not shown. The Bayesian-optimisation, CMA-ES and later R2PO and random-search runs were not re-scored, so they appear only in the chart above.</p>
     <div class="legend" id="curveLegend"></div>
     <div id="curves"></div>
   </div>
@@ -287,7 +287,7 @@ footer { padding: 40px 0 60px; color: var(--text-muted); font-size: 13px; }
 
 <section id="settings">
   <h2>What each search chose, flying without the filter</h2>
-  <p class="sub">The clearest difference is speed. Every LLM run sped the drones up, which works when the filter is there to brake for them. R2PO never did, and it pushed drones harder away from close neighbours.</p>
+  <p class="sub">The clearest difference is speed. Every LLM run sped the drones up, which works when the filter is there to brake for them. The best searches flew slowly and pushed drones hard away from close neighbours: Bayesian optimisation settled on the slowest allowed speed and the strongest push in all 6 runs, with full lead on moving targets.</p>
   <div class="legend" id="settingsLegend"></div>
   <div class="settings-grid" id="settingsGrid"></div>
 </section>
@@ -307,6 +307,7 @@ footer { padding: 40px 0 60px; color: var(--text-muted); font-size: 13px; }
     <p><b>Collision filter.</b> A control-barrier-function filter that brakes or sidesteps commands predicted to bring two drones closer than a safety distance. The same code is exported to the Crazyflies. "Filter off" flies the raw commands.</p>
     <p><b>PPO.</b> Stable-Baselines3 PPO, 30M steps per seed, trained with the filter, collision replay and a swap curriculum.</p>
     <p><b>R2PO.</b> A local LLM (gpt-oss:20b via Ollama) proposes the parameters of a 39-number linear policy, or of the adapter, as unnamed numbers. A critic LLM reviews one flight and revises them, and the better proposal is kept.</p>
+    <p><b>Bayesian optimisation and CMA-ES.</b> Standard optimisers given R2PO's budget on the filter-off problem: 141 settings, each scored on 120 episodes. Bayesian optimisation uses a Gaussian process (Optuna); CMA-ES runs 35 rounds of 4.</p>
     <p><b>Adapter.</b> Command adjustments around frozen PPO (speed, lead on a moving target, extra pull to the target, push away from close neighbours and its radius), plus 4 filter settings when the filter is on.</p>
     <p><b>Fair comparison.</b> Searches are scored on validation episodes (seeds from 30000) and tested once on the benchmark episodes (seed 20000), so nothing is tuned on the test. Filter-on adapters were tuned around one PPO seed and applied unchanged to the other two.</p>
     <p><b>Noise.</b> A mean over 3 seeds covers 720 episodes, so 1 episode is about 0.14 points. Differences under about 1 point between filter-on results are within noise.</p>
@@ -353,13 +354,16 @@ const kv = pairs => `<div class="tk">${pairs.map(([k, v]) => `<span>${k}</span><
 const FAM_VAR = { baseline: "--s-baseline", ppo: "--s-ppo", training: "--s-training", r2po: "--s-r2po", adapter: "--s-adapter", combo: "--s-combo" };
 const famColor = f => `var(${FAM_VAR[f]})`;
 const SEARCHERS = [
+  { id: "Bayesian optimisation", color: "var(--s-combo)", hollow: false, dash: "" },
+  { id: "CMA-ES", color: "var(--s-training)", hollow: false, dash: "" },
   { id: "R2PO", color: "var(--q-r2po)", hollow: false, dash: "" },
+  { id: "R2PO, own score", color: "var(--q-r2po)", hollow: true, dash: "5 4" },
   { id: "Random search, R2PO's budget", color: "var(--q-random)", hollow: false, dash: "" },
   { id: "LLM + flight traces", color: "var(--q-llm)", hollow: false, dash: "" },
   { id: "Random search", color: "var(--q-random)", hollow: true, dash: "5 4" },
   { id: "LLM", color: "var(--q-llm)", hollow: true, dash: "5 4" },
 ];
-const SHORT = { "R2PO": "R2PO", "Random search, R2PO's budget": "Random, budget", "LLM + flight traces": "LLM + traces", "Random search": "Random", "LLM": "LLM" };
+const SHORT = { "Bayesian optimisation": "Bayesian opt.", "CMA-ES": "CMA-ES", "R2PO, own score": "R2PO, own score", "R2PO": "R2PO, re-scored", "Random search, R2PO's budget": "Random, budget", "LLM + flight traces": "LLM + traces", "Random search": "Random", "LLM": "LLM" };
 const sq = id => SEARCHERS.find(s => s.id === id);
 const TASK_LABEL = { formation: "Formation", rows: "Rows swap", pairs: "Pairs swap", shuffle: "Shuffle swap", figure8: "Figure 8", antipodal: "Antipodal swap" };
 
@@ -411,7 +415,7 @@ function renderChoices() {
   const lo = Math.min(llm.on, rnd.on, r2on.on), hi = Math.max(llm.on, rnd.on, r2on.on);
   const cards = [
     { when: "Flying with the collision filter", pick: "PPO + an adapter tuned with the filter on", hero: `${fmt(lo)}–${fmt(hi)}<small>% success</small>`, vs: `PPO alone: ${pct(ppo.on)}`, why: "Retuning the filter to brake later but harder fixes figure 8. An LLM, random search and R2PO all get here, so use whichever is easiest.", fam: "adapter" },
-    { when: "Flying without the filter", pick: "PPO + R2PO-tuned adapter, filter-off settings", hero: `${fmt(r2off.off)}<small>% success</small>`, vs: `PPO alone: ${pct(ppo.off)} · collisions ${fmt(ppo.col_off, 2)} → ${fmt(r2off.col_off, 2)} per episode`, why: "Here R2PO clearly beats an LLM and random search, even with the same budget and information. Antipodal swaps are still its weak spot.", fam: "combo" },
+    { when: "Flying without the filter", pick: "PPO + adapter tuned by Bayesian optimisation, filter-off settings", hero: `${fmt(r2off.off)}<small>% success</small>`, vs: `PPO alone: ${pct(ppo.off)} · collisions ${fmt(ppo.col_off, 2)} → ${fmt(r2off.col_off, 2)} per episode`, why: "All 6 runs found the same settings: slowest speed, full lead on moving targets and a strong push from neighbours. CMA-ES gets close; R2PO and the LLM searches fall well short.", fam: "adapter" },
     { when: "No tuning step at all", pick: "PPO trained with the filter", hero: `${fmt(ppo.on)}<small>% success</small>`, vs: `Best R2PO policy alone: ${pct(D.leaderboard.filter(r => r.family === "r2po").reduce((m, r) => Math.max(m, r.on), 0))}`, why: "The strongest trained controller. R2PO alone, PPO trained on top of R2PO, and the filter-independence training variants all fall short of it.", fam: "ppo" },
   ];
   $("#choices").innerHTML = cards.map(c => `
@@ -663,7 +667,7 @@ function renderStrip() {
     const mean = vs.reduce((a, b) => a + b, 0) / vs.length;
     el("line", { x1: cx - 34, x2: cx + 34, y1: y(mean), y2: y(mean), stroke: q.color, "stroke-width": 3, "stroke-linecap": "round" }, svg);
     txt(svg, cx + 40, y(mean) + 4, col ? fmt(mean, 2) : pct(mean), { class: "t-strong" });
-    const label = q.id.replace("Random search, R2PO's budget", "Random search,\nR2PO's budget").replace("LLM + flight traces", "LLM +\nflight traces");
+    const label = q.id.replace("Random search, R2PO's budget", "Random search,\nR2PO's budget").replace("LLM + flight traces", "LLM +\nflight traces").replace("Bayesian optimisation", "Bayesian\noptimisation").replace("R2PO, own score", "R2PO,\nown score").replace(/^R2PO$/, "R2PO,\nre-scored");
     label.split("\n").forEach((ln, k) => txt(svg, cx, H - B + 22 + k * 15, ln, { "text-anchor": "middle", class: "t-primary" }));
     rs.forEach((s, k) => {
       const v = vs[k];
@@ -675,9 +679,9 @@ function renderStrip() {
     });
   });
   const notes = {
-    off: "R2PO's worst run beats every other search's best run. Giving random search R2PO's exact budget, or showing the LLM the same flights R2PO's critic sees, narrows the gap but doesn't close it.",
+    off: "Bayesian optimisation reaches 99.9% in all 6 runs and CMA-ES 97.7%, with the same budget as R2PO. R2PO's first 3 runs re-scored their candidates on 480 extra validation episodes; picking on its own score like the others, R2PO lands level with random search.",
     on: "With the filter on, all three searches reach about 99.5%. The gaps are 1–2 episodes out of 720, which is noise.",
-    off_ppo1: "Tuning around a different PPO model (seed 1) gives the same picture: R2PO stays about 17 points ahead of random search.",
+    off_ppo1: "Tuning around a different PPO model (seed 1): R2PO, which re-scored its candidates, stays ahead of random search. Bayesian optimisation and CMA-ES were not run here.",
   };
   $("#stripNote").textContent = notes[state.prob];
 }
@@ -773,14 +777,14 @@ function renderStory() {
     { what: "LLM tuning PPO's reward", res: "Stopped after a noise check: short trials couldn't rank settings.", score: "stopped", v: "no" },
     { what: "Training PPO to need the filter less", res: "Shield distillation halves collisions without the filter but costs 2–3 points with it, mostly on figure 8.", score: `off: up to ${pct(Math.max(...L.filter(r => r.family === "training").map(r => r.off || 0)))}`, v: "mixed" },
     { what: "Adapter around frozen PPO, tuned with the filter on", res: "The best result with the filter on. An LLM, random search and R2PO all reach it.", score: (() => { const v = [g("LLM-tuned adapter").on, g("random-search adapter").on, g("R2PO-tuned adapter,").on]; return `${fmt(Math.min(...v))}–${fmt(Math.max(...v))}%`; })(), v: "yes" },
-    { what: "Adapter tuned by R2PO for flying without the filter", res: "The best result without the filter, and the one place R2PO clearly beats the alternatives.", score: `off: ${pct(g("flying without the filter").off)}`, v: "yes" },
+    { what: "Adapter tuned for flying without the filter", res: "R2PO first looked best, but it had re-scored its candidates on extra episodes. With the same budget and selection, Bayesian optimisation and CMA-ES beat it clearly, and R2PO ties random search.", score: `off: ${pct(g("flying without the filter").off)}`, v: "yes" },
   ];
   const V = { yes: "✓ Worth it", no: "✕ Didn't beat PPO", mixed: "◐ Trade-off", baseline: "● Baseline" };
   $("#timeline").innerHTML = steps.map((s, i) => `<li><span class="n">${i + 1}</span><div><div class="what">${s.what}<span class="verdict">${V[s.v]}</span></div><div class="res">${s.res}</div></div><div class="score">${s.score}</div></li>`).join("");
   const findings = [
     ["The default collision filter was too cautious.", "Retuning it to brake later but harder lifts PPO from 94.2% to 98.8% on its own, and fixes figure 8."],
-    ["Without the filter, how a search reasons matters.", "R2PO sees the settings only as unnamed numbers. The plain LLM sees their names and keeps speeding the drones up, which is the wrong move when nothing brakes for them."],
-    ["R2PO works best as a tuner, not a controller.", "As a controller it can't beat PPO. Tuning a few settings around a trained PPO policy, it gives the best filter-off result with no retraining."],
+    ["A small adapter makes PPO safe without the filter.", "Five run-time settings around frozen PPO take success without the filter from 39% to 99.9%, with no retraining."],
+    ["Standard optimisers beat the LLM searches.", "Bayesian optimisation and CMA-ES beat R2PO and the LLM loops with the same budget. The plain LLM keeps speeding the drones up, which is the wrong move when nothing brakes for them."],
     ["Seeds vary a lot.", "Identical training settings can differ by several points, so we report means over 3 seeds and test every search on unseen episodes."],
   ];
   $("#findings").innerHTML = findings.map(([h, p]) => `<div class="card finding"><h3>${h}</h3><p>${p}</p></div>`).join("");

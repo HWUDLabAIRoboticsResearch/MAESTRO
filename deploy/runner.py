@@ -7,7 +7,7 @@ import numpy as np
 import yaml
 
 from controllers.velocity_controller import COLLISION_FILTER_DEFAULTS, collision_filter, safety_filter, scale_action
-from deploy.policy import ExportedPolicy
+from deploy.policy import load_policy
 from deploy.task import Targets, resolve
 from envs.swarm_core import build_observation
 from policies.adapter import CommandAdapter, FILTER_KEYS, load_settings
@@ -53,7 +53,7 @@ class SwarmRunner:
 
     def __init__(self, policy_dir: str | Path, fleet: Fleet, adapter: str | Path | dict | None = None,
                  filter_enabled: bool | None = None):
-        self.policy = ExportedPolicy(policy_dir)
+        self.policy = load_policy(policy_dir)
         self.fleet = fleet
         self.dt = self.policy.dt
         self.k = self.policy.k

@@ -10,7 +10,9 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 | PPO + LLM-tuned adapter (`adapter_tune`), 3 runs ² | 99.6% | 99.4 / 99.6 / 99.7 | 1.8 cm | 0.15 m | 43.7% | 2.79 |
 | PPO + random-search adapter, 3 runs ² | 99.4% | 99.4 / 99.4 / 99.2 | 2.4 cm | 0.12 m | 46.1% | 2.47 |
 | PPO + R2PO-tuned adapter (`r2po_adapter`), 2 runs ² | 99.4% | 99.6 / 99.4 / 99.2 | 2.2 cm | 0.15 m | 43.7% | 2.84 |
-| **PPO + R2PO-tuned adapter for flying without the filter** (`r2po_adapter_off`), 3 runs ² | 91.2% | 90.8 / 91.8 / 91.1 | 5.8 cm | 0.23 m | **89.5%** | **0.06** |
+| **PPO + adapter tuned by Bayesian optimisation for flying without the filter** (`--mode bo`), 6 runs ² | 97.2% | 97.4 / 96.7 / 97.4 | 3.8 cm | 0.25 m | **99.9%** | **0.00** |
+| PPO + adapter tuned by CMA-ES for flying without the filter (`--mode cmaes`), 6 runs ² | 93.5% | 93.5 / 93.5 / 93.6 | 4.5 cm | 0.23 m | 97.7% | 0.01 |
+| PPO + R2PO-tuned adapter for flying without the filter (`r2po_adapter_off`), 6 runs ² | 90.7% | 90.1 / 91.7 / 90.3 | 6.1 cm | 0.21 m | 83.1% | 0.14 |
 | PPO + LLM filter settings only, first run ² | 98.8% | 99.2 / 98.3 / 98.8 | 2.2 cm | 0.19 m | n/a ³ | n/a ³ |
 | PPO + random-search filter settings only, first run ² | 98.8% | 100.0 / 97.5 / 98.8 | 1.8 cm | 0.14 m | n/a ³ | n/a ³ |
 | PPO + random-search command adjustments only, first run ² | 98.5% | 98.3 / 98.3 / 98.8 | 3.0 cm | 0.19 m | 49.9% | 2.16 |
@@ -45,6 +47,8 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 
 ⁵ Each of the second 3 PPO seeds fine-tuned for 10 million steps on Crazyflie 2.x rigid-body physics (see [Fine-tune PPO on Crazyflie physics](#fine-tune-ppo-on-crazyflie-physics)). On the point-mass simulator it matches the model it started from; on Crazyflie physics it stays safe at much higher speeds.
 
+⁶ R2PO's search re-scored each candidate on 480 validation episodes (`rescore`, on by default) and picked the best on that; every other search, and R2PO with `--no-rescore`, picked on its own 120-episode score.
+
 **By task** (filter on, mean of seeds):
 
 | Controller | formation | rows swap | pairs swap | shuffle swap | figure 8 | antipodal swap |
@@ -52,7 +56,9 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 | PPO + LLM-tuned adapter (`adapter_tune`), 3 runs | 100% | 100% | 100% | 99% | 99% | 99% |
 | PPO + random-search adapter, 3 runs | 100% | 100% | 99% | 99% | 99% | 98% |
 | PPO + R2PO-tuned adapter (`r2po_adapter`), 2 runs | 100% | 100% | 100% | 98% | 100% | 99% |
-| PPO + R2PO-tuned adapter for flying without the filter, 3 runs | 85% | 97% | 100% | 100% | 68% | 97% |
+| PPO + Bayesian-optimisation adapter for flying without the filter, 6 runs | 100% | 100% | 100% | 100% | 83% | 100% |
+| PPO + CMA-ES adapter for flying without the filter, 6 runs | 98% | 100% | 100% | 100% | 64% | 100% |
+| PPO + R2PO-tuned adapter for flying without the filter, 6 runs | 82% | 95% | 100% | 100% | 70% | 96% |
 | PPO + LLM filter settings only, first run | 100% | 100% | 99% | 98% | 96% | 100% |
 | PPO + random-search filter settings only, first run | 100% | 100% | 98% | 100% | 98% | 97% |
 | PPO + random-search command adjustments only, first run | 100% | 100% | 100% | 100% | 91% | 100% |
@@ -80,8 +86,11 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 
 | Search | Each run | Mean | Collisions per episode | formation | rows swap | pairs swap | shuffle swap | figure 8 | antipodal swap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **R2PO** (`r2po_adapter_off`) | 85.3 / 90.8 / 92.4 | **89.5%** | **0.06** | 85% | 95% | 96% | 98% | 91% | 71% |
-| Random search with R2PO's budget (141 settings on 120 episodes) | 74.6 / 79.6 / 79.6 | 77.9% | 0.25 | 88% | 82% | 76% | 90% | 93% | 39% |
+| **Bayesian optimisation** (`--mode bo`, Gaussian process, 141 settings on 120 episodes) | 99.9 / 99.9 / 99.9 / 99.9 / 99.9 / 99.9 | **99.9%** | **0.00** | 100% | 100% | 100% | 100% | 100% | 99% |
+| CMA-ES (`--mode cmaes`, 35 rounds of 4, 141 settings on 120 episodes) | 96.0 / 98.5 / 99.2 / 97.5 / 99.4 / 95.7 | 97.7% | 0.01 | 98% | 100% | 99% | 100% | 93% | 96% |
+| R2PO, candidates re-scored on 480 validation episodes (`r2po_adapter_off`) ⁶ | 85.3 / 90.8 / 92.4 | 89.5% | 0.06 | 86% | 95% | 96% | 98% | 91% | 71% |
+| Random search with R2PO's budget (141 settings on 120 episodes) | 74.6 / 79.6 / 79.6 / 90.4 / 76.8 / 75.1 | 79.4% | 0.22 | 87% | 84% | 78% | 92% | 92% | 44% |
+| R2PO, best picked on its own score (`--no-rescore`) | 75.6 / 78.9 / 76.0 | 76.8% | 0.23 | 79% | 86% | 74% | 89% | 92% | 41% |
 | LLM shown the same flight traces as R2PO's critic (`--mode llm_traces`) | 71.7 / 71.9 / 70.3 | 71.3% | 0.41 | 88% | 81% | 61% | 82% | 93% | 23% |
 | Random search (49 settings on 480 episodes) | 72.9 / 71.1 / 68.9 | 71.0% | 0.22 | 69% | 74% | 73% | 92% | 79% | 39% |
 | LLM (`adapter_tune_off`) | 62.2 / 61.1 / 68.3 | 63.9% | 0.92 | 91% | 79% | 41% | 70% | 98% | 6% |
@@ -92,7 +101,8 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 - **With the filter on, the best result is a frozen PPO policy with a tuned run-time adapter: 99.4–99.6%, whichever search tuned it.** In the first LLM run, `gpt-oss:20b`, run locally, proposed 9 settings over 12 rounds of 4: 5 command adjustments (speed, lead on a moving target, extra pull towards the target, and a push away from close neighbours with its radius) and 4 collision-filter settings. Each proposal was scored on 480 validation episodes. Nothing was retrained.
 - **Most of that gain comes from retuning the collision filter.** The LLM raised its braking strength γ from 3 to 10 and shortened its look-ahead from 0.25 s to 0.1 s. Those filter settings alone lift PPO to 98.8% and greedy from 78.3% to 95.8%, so the default filter was too cautious. Figure 8, the weakest task for every controller, goes from 76% to 99–100%.
 - **The LLM searched far more efficiently than random search, but random search also found it.** With the same budget, random search reached the same best score. Only 4 of its 48 trials scored 99% or more on validation, against 33 of 48 for the LLM. Random search's filter settings also let drones get too close: they collide in the filter-only and greedy rows (closest approach 0.12–0.14 m).
-- **Without the filter, R2PO tuning an adapter around frozen PPO is the best result: 38.7% to 89.5% success, and collisions from 3.4 to 0.06 per episode, with no retraining.** All 3 runs and the run tuned on a different PPO seed beat every other search's best run. Random search with R2PO's exact budget reaches 77.9%, and the LLM shown the same flight traces as R2PO's critic reaches 71.3%, so neither the budget nor the traces explain the gap. The plain LLM always sped the drones up (1.2–1.5×), which suits flying with the filter; R2PO never did (0.5–1.0×) and pushed harder away from close neighbours. Antipodal swaps remain the weak spot at 71%. These settings are for flying without the filter; with it on they score 91.2%, so the filter-on settings should be used then. In the worst test episode two drones still came within about 3 cm.
+- **Without the filter, an adapter tuned by Bayesian optimisation around frozen PPO is the best result: 38.7% to 99.9% success, with almost no collisions (one pair at 0.142 m in 4,320 test episodes), and no retraining.** All 6 runs found nearly the same settings: the slowest allowed speed (0.5×), most or all of the target's velocity added as lead (0.58–1.0), no extra pull, the strongest neighbour push (2.0) and a push radius of about 0.45 m. Speed and push strength sit at the edges of their ranges, so wider ranges may do better. CMA-ES with the same budget reaches 97.7%. With the filter switched on as well, the Bayesian-optimisation settings score 97.2%, losing only on figure 8 (83%).
+- **The LLM-based searches lose to the standard optimisers on this problem.** R2PO's first 3 runs (89.5%) re-scored every candidate on 480 extra validation episodes before picking one, which the other searches did not do ⁶. Picking on its own score like the others, R2PO reaches 76.8% (3 runs), level with random search with the same budget (79.4%, 6 runs). The LLM shown R2PO's flight traces reaches 71.3%, and the plain LLM 63.9%. The plain LLM always sped the drones up (1.2–1.5×), which suits flying with the filter; the winning settings fly slowly and push hard away from neighbours.
 - **With the filter on, the three searches tie:** LLM 99.6% (3 runs: 99.9, 99.2, 99.7), random search 99.4% (3 runs: 99.9, 98.5, 99.7), R2PO 99.4% (2 runs: 98.9, 99.9). Each figure covers 720 test episodes, so these gaps are 1–2 episodes.
 - **PPO is the strongest trained controller.** A second set of three seeds with the same config scored 94.2%, matching the first set's 94.4% within seed noise.
 - **Training for safety without the filter trades away success with it.** Shield distillation (`policies/shield.py`) fine-tunes PPO for 15M steps to copy the collision filter's corrections, while the filter is switched off in a growing share of episodes. It halves collisions without the filter (3.4 to 1.7 per episode) and raises success without it to as much as 47%. But it loses 2–3 points with the filter on, almost all on figure 8. The same fine-tuning without the copying behaves like plain PPO, so the copying causes both effects. Simply switching the filter off in some training episodes (`ppo_safe_mixed`, `ppo_safe_fade`) changed nothing.
@@ -107,7 +117,7 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 | Folder | Contents |
 | --- | --- |
 | [`summary/`](experiments/figures/summary) | every row of the table above in one chart |
-| [`adapter_search/`](experiments/figures/adapter_search) | R2PO, LLM and random search tuning the adapter, with and without the filter, and the checks on the R2PO result |
+| [`adapter_search/`](experiments/figures/adapter_search) | R2PO, LLM, random search, Bayesian optimisation and CMA-ES tuning the adapter, with and without the filter |
 | [`adapter_tune/`](experiments/figures/adapter_tune) | the tuned adapters against PPO, with the filter-only and command-only checks, and every search trial |
 | [`filter_independence/`](experiments/figures/filter_independence) | filter-off training and shield distillation against PPO |
 | [`ppo_residual/`](experiments/figures/ppo_residual) | residual PPO on R2PO against PPO and its R2PO base |
@@ -221,6 +231,13 @@ Each round, the LLM sees every earlier trial's per-task success, tracking error,
 
 `--mode llm_traces` also shows the LLM one flight from each trial, in the same format R2PO's critic sees. `adapter_tune_off.yaml` tunes only the 5 command settings, scored with the filter off.
 
+`--mode bo` (Gaussian-process Bayesian optimisation, Optuna) and `--mode cmaes` (CMA-ES) are the standard-optimiser baselines. Run them with R2PO's budget:
+
+```
+.\.venv\Scripts\python.exe -m policies.adapter_tune --config experiments/configs/adapter_tune_off.yaml --mode bo --rounds 140 --candidates 1 --episodes 10
+.\.venv\Scripts\python.exe -m policies.adapter_tune --config experiments/configs/adapter_tune_off.yaml --mode cmaes --rounds 35 --candidates 4 --episodes 10
+```
+
 ## Tune the run-time adapter with R2PO
 
 `controllers/r2po/adapter_search.py` runs R2PO on the same adapter settings: each R2PO parameter maps onto one setting's range, its critic sees a flight with the adapter applied, and each proposal is scored by collision-free success over 120 episodes. At the end every candidate is re-scored on the 480 validation episodes and the best is saved to `best_settings.yaml`. `r2po_adapter.yaml` tunes all 9 settings with the filter on, `r2po_adapter_off.yaml` the 5 command settings with the filter off.
@@ -323,6 +340,19 @@ The point-mass simulator is fine at full speed (1 m/s), so the drop comes from C
 - On the point-mass test episodes the fine-tuned models match the models they started from (94.3% against 94.2% with the filter on).
 
 First flights should keep `--speed-limit 0.3`, the default; the fine-tuned policy makes 0.5 to 0.6 m/s the next step. Chart: [`experiments/figures/readiness/finetune_speed_cap.png`](experiments/figures/readiness/finetune_speed_cap.png).
+
+## Pick a skill for each task
+
+`deploy/skills.py` keeps a small library of skills (a policy, an adapter and the filter, flown at a speed cap) and picks one per task from measured results. `sweep` flies every skill on Crazyflie physics, `cards` turns the flights into skill cards (`deploy/models/skill_cards.json`), and `select` picks the fastest skill whose lower confidence bound on success is at least 90% for that task kind, fleet size and speed cap.
+
+```
+.\.venv\Scripts\python.exe -m deploy.skills sweep --out experiments/skills/cards_sweep.jsonl
+.\.venv\Scripts\python.exe -m deploy.skills cards --sweep experiments/skills/cards_sweep.jsonl
+.\.venv\Scripts\python.exe -m deploy.skills evaluate --sweep experiments/skills/heldout_sweep.jsonl
+.\.venv\Scripts\python.exe -m deploy.skills select --kind goto --drones 3 --cap 0.8
+```
+
+On 3,888 held-out flights (3, 5 and 6 drones, new layouts and seeds), the selector reached 99.0% at a 0.8 m/s cap with the most accurate figure 8s (1.7 cm), and never chose the point-mass adapters, which crash at that speed. It did not beat the best single setting, the Crazyflie fine-tuned PPO at 0.5 m/s: 100% and 5.7 s per task against the selector's 6.2 s. One skill dominates after fine-tuning, and the cards (about 27–36 flights each) are too small to tell 97% from 100%. The ROS node does not use the selector.
 
 ## Fly on Crazyflies with ROS 2
 

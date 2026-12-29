@@ -1,0 +1,21 @@
+{
+  "source_run": "experiments/runs/2026-12-24_183858_ppo_swarm_safe_s0",
+  "model": "model_final",
+  "algo": "ppo",
+  "obs_dim": 50,
+  "action_dim": 3,
+  "action": "normalised velocity in the unit ball, scaled by each drone's max_speed",
+  "control_rate_hz": 10.0,
+  "k_neighbours": 4,
+  "numpy_actor": "actor.npz, loaded by deploy.policy.ExportedPolicy",
+  "observation_builder": "envs/swarm_core.py SwarmCore.observe",
+  "collision_filter": {
+    "enabled": true,
+    "d_safe": 0.25,
+    "z_scale": 2.0,
+    "gamma": 3.0,
+    "lookahead": 0.25,
+    "deadlock_bias": 0.1,
+    "iters": 8
+  }
+}

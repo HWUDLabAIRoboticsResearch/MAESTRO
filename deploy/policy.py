@@ -40,3 +40,28 @@ class ExportedPolicy:
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
         return self.act(obs)
+
+
+GREEDY = "greedy"
+MODELS = Path(__file__).resolve().parent / "models"
+
+
+class GreedyPolicy(ExportedPolicy):
+
+    def __init__(self, spec_folder: str | Path = MODELS / "crazyflie", gain: float = 3.0):
+        super().__init__(spec_folder)
+        self.folder = GREEDY
+        self.gain = gain
+        self.act = self._act
+
+    def _act(self, obs: np.ndarray) -> np.ndarray:
+        o = np.asarray(obs, dtype=np.float64)
+        return np.clip(self.gain * o[..., 6:9] + o[..., 9:12], -1.0, 1.0)
+
+
+def load_policy(folder) -> ExportedPolicy:
+    if isinstance(folder, ExportedPolicy):
+        return folder
+    if str(folder) == GREEDY:
+        return GreedyPolicy()
+    return ExportedPolicy(folder)

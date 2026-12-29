@@ -47,7 +47,7 @@ def run_one(job: dict) -> dict:
     from deploy.task import TaskError
     n, task, cond = job["drones"], job["task"], CONDITIONS[job["condition"]]
     fleet = Fleet.from_profiles({f"cf{i}": "standard" for i in range(n)}, job["speed_limit"])
-    runner = SwarmRunner(job["policy"], fleet, job.get("adapter"), filter_enabled=True)
+    runner = SwarmRunner(job["policy"], fleet, job.get("adapter"), filter_enabled=job.get("filter", True))
     start = takeoff_line(n)
     if job["plant"] == "crazyflie":
         plant = CrazyfliePlant(start, runner.dt, seed=job["seed"], **cond)

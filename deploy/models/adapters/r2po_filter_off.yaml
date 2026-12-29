@@ -1,0 +1,10 @@
+trial: 27
+score: 0.8771
+r2po_score: 90.83333333333333
+adapter:
+  speed: 0.5
+  lead: 0.08333
+  track: 0.25
+  sep: 1.91667
+  sep_radius: 0.5
+filter: {}

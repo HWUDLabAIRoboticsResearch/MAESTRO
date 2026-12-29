@@ -1,5 +1,5 @@
 {
- "updated": "28 December 2026",
+ "updated": "29 December 2026",
  "tasks": [
   "formation",
   "rows",
@@ -27,7 +27,7 @@
   },
   {
    "id": "adapter",
-   "label": "PPO + adapter (LLM or random search)"
+   "label": "PPO + adapter (LLM, random search, BO or CMA-ES)"
   },
   {
    "id": "combo",
@@ -111,28 +111,64 @@
    }
   },
   {
-   "name": "PPO + R2PO-tuned adapter for flying without the filter, 3 runs",
+   "name": "PPO + adapter tuned by Bayesian optimisation for flying without the filter, 6 runs",
+   "config": "--mode bo",
+   "family": "adapter",
+   "note": "Gaussian-process Bayesian optimisation tunes 5 command settings around frozen PPO, scored with the filter off. No retraining.",
+   "runs": 6,
+   "on": 97.2,
+   "seeds": [
+    97.4,
+    96.7,
+    97.4
+   ],
+   "err_cm": 3.8,
+   "sep_m": 0.25,
+   "off": 99.9,
+   "col_off": 0.0,
+   "tasks": null
+  },
+  {
+   "name": "PPO + adapter tuned by CMA-ES for flying without the filter, 6 runs",
+   "config": "--mode cmaes",
+   "family": "adapter",
+   "note": "CMA-ES tunes the same 5 command settings with the same budget. No retraining.",
+   "runs": 6,
+   "on": 93.5,
+   "seeds": [
+    93.5,
+    93.5,
+    93.6
+   ],
+   "err_cm": 4.5,
+   "sep_m": 0.23,
+   "off": 97.7,
+   "col_off": 0.01,
+   "tasks": null
+  },
+  {
+   "name": "PPO + R2PO-tuned adapter for flying without the filter, 6 runs",
    "config": "r2po_adapter_off",
    "family": "combo",
    "note": "R2PO tunes 5 command settings around frozen PPO, scored with the filter off. No retraining.",
-   "runs": 3,
-   "on": 91.2,
+   "runs": 6,
+   "on": 90.7,
    "seeds": [
-    90.8,
-    91.8,
-    91.1
+    90.1,
+    91.7,
+    90.3
    ],
-   "err_cm": 5.8,
-   "sep_m": 0.23,
-   "off": 89.5,
-   "col_off": 0.06,
+   "err_cm": 6.1,
+   "sep_m": 0.21,
+   "off": 83.1,
+   "col_off": 0.14,
    "tasks": {
-    "formation": 85.0,
-    "rows": 97.0,
+    "formation": 82.0,
+    "rows": 95.0,
     "pairs": 100.0,
     "shuffle": 100.0,
-    "figure8": 68.0,
-    "antipodal": 97.0
+    "figure8": 70.0,
+    "antipodal": 96.0
    }
   },
   {
@@ -305,6 +341,24 @@
     "figure8": 79.0,
     "antipodal": 98.0
    }
+  },
+  {
+   "name": "PPO fine-tuned on Crazyflie physics, final model",
+   "config": "ppo_crazyflie",
+   "family": "training",
+   "note": "",
+   "runs": null,
+   "on": 94.3,
+   "seeds": [
+    96.2,
+    93.3,
+    93.3
+   ],
+   "err_cm": 3.4,
+   "sep_m": 0.19,
+   "off": 39.0,
+   "col_off": 3.51,
+   "tasks": null
   },
   {
    "name": "PPO, trained with the filter, second 3 seeds, final model",
@@ -671,6 +725,666 @@
   }
  ],
  "searches": [
+  {
+   "problem": "off",
+   "searcher": "Bayesian optimisation",
+   "run": 1,
+   "test": {
+    "on": {
+     "success": 97.8,
+     "collisions": 0.0,
+     "closest_m": 0.252,
+     "err_cm": 3.8,
+     "seeds": [
+      97.9,
+      97.5,
+      97.9
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 87,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.9,
+     "collisions": 0.0,
+     "closest_m": 0.145,
+     "err_cm": 3.5,
+     "seeds": [
+      99.6,
+      100.0,
+      100.0
+     ],
+     "tasks": {
+      "antipodal": 99,
+      "figure8": 100,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 1.0,
+    "track": 0.0,
+    "sep": 2.0,
+    "sep_radius": 0.45
+   },
+   "filter": {},
+   "validation": 100.0
+  },
+  {
+   "problem": "off",
+   "searcher": "Bayesian optimisation",
+   "run": 2,
+   "test": {
+    "on": {
+     "success": 97.9,
+     "collisions": 0.0,
+     "closest_m": 0.251,
+     "err_cm": 3.7,
+     "seeds": [
+      97.9,
+      97.5,
+      98.3
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 88,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.9,
+     "collisions": 0.0,
+     "closest_m": 0.142,
+     "err_cm": 3.4,
+     "seeds": [
+      99.6,
+      100.0,
+      100.0
+     ],
+     "tasks": {
+      "antipodal": 99,
+      "figure8": 100,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 1.0,
+    "track": 0.0,
+    "sep": 2.0,
+    "sep_radius": 0.45
+   },
+   "filter": {},
+   "validation": 100.0
+  },
+  {
+   "problem": "off",
+   "searcher": "Bayesian optimisation",
+   "run": 3,
+   "test": {
+    "on": {
+     "success": 95.6,
+     "collisions": 0.0,
+     "closest_m": 0.251,
+     "err_cm": 3.7,
+     "seeds": [
+      97.1,
+      95.0,
+      94.6
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 73,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.9,
+     "collisions": 0.0,
+     "closest_m": 0.142,
+     "err_cm": 2.9,
+     "seeds": [
+      99.6,
+      100.0,
+      100.0
+     ],
+     "tasks": {
+      "antipodal": 99,
+      "figure8": 100,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 0.58,
+    "track": 0.0,
+    "sep": 2.0,
+    "sep_radius": 0.45
+   },
+   "filter": {},
+   "validation": 100.0
+  },
+  {
+   "problem": "off",
+   "searcher": "Bayesian optimisation",
+   "run": 4,
+   "test": {
+    "on": {
+     "success": 97.1,
+     "collisions": 0.0,
+     "closest_m": 0.249,
+     "err_cm": 3.8,
+     "seeds": [
+      97.1,
+      96.2,
+      97.9
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 82,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.9,
+     "collisions": 0.0,
+     "closest_m": 0.145,
+     "err_cm": 3.3,
+     "seeds": [
+      99.6,
+      100.0,
+      100.0
+     ],
+     "tasks": {
+      "antipodal": 99,
+      "figure8": 100,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 0.82,
+    "track": 0.0,
+    "sep": 2.0,
+    "sep_radius": 0.45
+   },
+   "filter": {},
+   "validation": 100.0
+  },
+  {
+   "problem": "off",
+   "searcher": "Bayesian optimisation",
+   "run": 5,
+   "test": {
+    "on": {
+     "success": 97.6,
+     "collisions": 0.0,
+     "closest_m": 0.252,
+     "err_cm": 3.8,
+     "seeds": [
+      97.5,
+      97.5,
+      97.9
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 86,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.9,
+     "collisions": 0.0,
+     "closest_m": 0.145,
+     "err_cm": 3.5,
+     "seeds": [
+      99.6,
+      100.0,
+      100.0
+     ],
+     "tasks": {
+      "antipodal": 99,
+      "figure8": 100,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 1.0,
+    "track": 0.0,
+    "sep": 2.0,
+    "sep_radius": 0.45
+   },
+   "filter": {},
+   "validation": 100.0
+  },
+  {
+   "problem": "off",
+   "searcher": "Bayesian optimisation",
+   "run": 6,
+   "test": {
+    "on": {
+     "success": 97.1,
+     "collisions": 0.0,
+     "closest_m": 0.25,
+     "err_cm": 3.7,
+     "seeds": [
+      97.1,
+      96.2,
+      97.9
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 82,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.9,
+     "collisions": 0.0,
+     "closest_m": 0.144,
+     "err_cm": 3.2,
+     "seeds": [
+      99.6,
+      100.0,
+      100.0
+     ],
+     "tasks": {
+      "antipodal": 99,
+      "figure8": 100,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 0.83,
+    "track": 0.0,
+    "sep": 2.0,
+    "sep_radius": 0.45
+   },
+   "filter": {},
+   "validation": 100.0
+  },
+  {
+   "problem": "off",
+   "searcher": "CMA-ES",
+   "run": 1,
+   "test": {
+    "on": {
+     "success": 94.2,
+     "collisions": 0.0,
+     "closest_m": 0.233,
+     "err_cm": 4.9,
+     "seeds": [
+      94.2,
+      94.2,
+      94.2
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 73,
+      "formation": 92,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 96.0,
+     "collisions": 0.02,
+     "closest_m": 0.1,
+     "err_cm": 4.5,
+     "seeds": [
+      94.2,
+      96.2,
+      97.5
+     ],
+     "tasks": {
+      "antipodal": 88,
+      "figure8": 98,
+      "formation": 92,
+      "pairs": 98,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.65,
+    "lead": 0.46,
+    "track": 0.01,
+    "sep": 1.81,
+    "sep_radius": 0.53
+   },
+   "filter": {},
+   "validation": 95.0
+  },
+  {
+   "problem": "off",
+   "searcher": "CMA-ES",
+   "run": 2,
+   "test": {
+    "on": {
+     "success": 92.9,
+     "collisions": 0.0,
+     "closest_m": 0.237,
+     "err_cm": 4.6,
+     "seeds": [
+      92.5,
+      93.3,
+      92.9
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 58,
+      "formation": 99,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 98.5,
+     "collisions": 0.0,
+     "closest_m": 0.135,
+     "err_cm": 3.6,
+     "seeds": [
+      98.3,
+      98.3,
+      98.8
+     ],
+     "tasks": {
+      "antipodal": 98,
+      "figure8": 93,
+      "formation": 99,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 0.26,
+    "track": 0.0,
+    "sep": 1.72,
+    "sep_radius": 0.48
+   },
+   "filter": {},
+   "validation": 99.2
+  },
+  {
+   "problem": "off",
+   "searcher": "CMA-ES",
+   "run": 3,
+   "test": {
+    "on": {
+     "success": 93.5,
+     "collisions": 0.0,
+     "closest_m": 0.24,
+     "err_cm": 3.9,
+     "seeds": [
+      93.8,
+      92.9,
+      93.8
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 61,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.2,
+     "collisions": 0.01,
+     "closest_m": 0.121,
+     "err_cm": 2.8,
+     "seeds": [
+      98.8,
+      99.6,
+      99.2
+     ],
+     "tasks": {
+      "antipodal": 97,
+      "figure8": 99,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 99
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.51,
+    "lead": 0.33,
+    "track": 0.01,
+    "sep": 2.0,
+    "sep_radius": 0.44
+   },
+   "filter": {},
+   "validation": 98.3
+  },
+  {
+   "problem": "off",
+   "searcher": "CMA-ES",
+   "run": 4,
+   "test": {
+    "on": {
+     "success": 92.6,
+     "collisions": 0.0,
+     "closest_m": 0.238,
+     "err_cm": 4.7,
+     "seeds": [
+      92.5,
+      92.5,
+      92.9
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 60,
+      "formation": 96,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 97.5,
+     "collisions": 0.01,
+     "closest_m": 0.122,
+     "err_cm": 3.9,
+     "seeds": [
+      96.7,
+      97.5,
+      98.3
+     ],
+     "tasks": {
+      "antipodal": 98,
+      "figure8": 93,
+      "formation": 96,
+      "pairs": 98,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 0.35,
+    "track": 0.02,
+    "sep": 1.52,
+    "sep_radius": 0.5
+   },
+   "filter": {},
+   "validation": 97.5
+  },
+  {
+   "problem": "off",
+   "searcher": "CMA-ES",
+   "run": 5,
+   "test": {
+    "on": {
+     "success": 97.1,
+     "collisions": 0.0,
+     "closest_m": 0.245,
+     "err_cm": 4.2,
+     "seeds": [
+      96.7,
+      97.1,
+      97.5
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 84,
+      "formation": 98,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 99.4,
+     "collisions": 0.0,
+     "closest_m": 0.129,
+     "err_cm": 3.8,
+     "seeds": [
+      98.3,
+      100.0,
+      100.0
+     ],
+     "tasks": {
+      "antipodal": 98,
+      "figure8": 100,
+      "formation": 99,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.52,
+    "lead": 0.92,
+    "track": 0.02,
+    "sep": 1.88,
+    "sep_radius": 0.48
+   },
+   "filter": {},
+   "validation": 99.2
+  },
+  {
+   "problem": "off",
+   "searcher": "CMA-ES",
+   "run": 6,
+   "test": {
+    "on": {
+     "success": 91.0,
+     "collisions": 0.0,
+     "closest_m": 0.233,
+     "err_cm": 4.9,
+     "seeds": [
+      91.2,
+      91.2,
+      90.4
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 46,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 95.7,
+     "collisions": 0.01,
+     "closest_m": 0.113,
+     "err_cm": 3.8,
+     "seeds": [
+      96.2,
+      95.8,
+      95.0
+     ],
+     "tasks": {
+      "antipodal": 97,
+      "figure8": 78,
+      "formation": 100,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.5,
+    "lead": 0.03,
+    "track": 0.03,
+    "sep": 1.86,
+    "sep_radius": 0.46
+   },
+   "filter": {},
+   "validation": 98.3
+  },
   {
    "problem": "off",
    "searcher": "R2PO",
@@ -1717,6 +2431,336 @@
    },
    "filter": {},
    "validation": 72.5
+  },
+  {
+   "problem": "off",
+   "searcher": "Random search, R2PO's budget",
+   "run": 4,
+   "test": {
+    "on": {
+     "success": 92.1,
+     "collisions": 0.0,
+     "closest_m": 0.236,
+     "err_cm": 5.7,
+     "seeds": [
+      90.0,
+      92.9,
+      93.3
+     ],
+     "tasks": {
+      "antipodal": 96,
+      "figure8": 78,
+      "formation": 86,
+      "pairs": 100,
+      "rows": 92,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 90.4,
+     "collisions": 0.05,
+     "closest_m": 0.064,
+     "err_cm": 5.5,
+     "seeds": [
+      86.2,
+      93.8,
+      91.2
+     ],
+     "tasks": {
+      "antipodal": 74,
+      "figure8": 94,
+      "formation": 88,
+      "pairs": 97,
+      "rows": 91,
+      "shuffle": 99
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.63,
+    "lead": 0.96,
+    "track": 0.17,
+    "sep": 1.94,
+    "sep_radius": 0.55
+   },
+   "filter": {},
+   "validation": 87.5
+  },
+  {
+   "problem": "off",
+   "searcher": "Random search, R2PO's budget",
+   "run": 5,
+   "test": {
+    "on": {
+     "success": 97.4,
+     "collisions": 0.0,
+     "closest_m": 0.221,
+     "err_cm": 4.3,
+     "seeds": [
+      96.7,
+      97.1,
+      98.3
+     ],
+     "tasks": {
+      "antipodal": 100,
+      "figure8": 88,
+      "formation": 96,
+      "pairs": 100,
+      "rows": 100,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 76.8,
+     "collisions": 0.34,
+     "closest_m": 0.047,
+     "err_cm": 4.0,
+     "seeds": [
+      66.2,
+      85.0,
+      79.2
+     ],
+     "tasks": {
+      "antipodal": 31,
+      "figure8": 100,
+      "formation": 96,
+      "pairs": 65,
+      "rows": 82,
+      "shuffle": 87
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.63,
+    "lead": 0.86,
+    "track": 0.55,
+    "sep": 1.81,
+    "sep_radius": 0.52
+   },
+   "filter": {},
+   "validation": 69.2
+  },
+  {
+   "problem": "off",
+   "searcher": "Random search, R2PO's budget",
+   "run": 6,
+   "test": {
+    "on": {
+     "success": 84.7,
+     "collisions": 0.0,
+     "closest_m": 0.225,
+     "err_cm": 8.0,
+     "seeds": [
+      83.8,
+      87.1,
+      83.3
+     ],
+     "tasks": {
+      "antipodal": 94,
+      "figure8": 51,
+      "formation": 72,
+      "pairs": 100,
+      "rows": 91,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 75.1,
+     "collisions": 0.18,
+     "closest_m": 0.031,
+     "err_cm": 7.4,
+     "seeds": [
+      67.9,
+      81.7,
+      75.8
+     ],
+     "tasks": {
+      "antipodal": 42,
+      "figure8": 79,
+      "formation": 73,
+      "pairs": 78,
+      "rows": 84,
+      "shuffle": 94
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.6,
+    "lead": 0.12,
+    "track": 0.09,
+    "sep": 0.94,
+    "sep_radius": 0.7
+   },
+   "filter": {},
+   "validation": 65.8
+  },
+  {
+   "problem": "off",
+   "searcher": "R2PO, own score",
+   "run": 1,
+   "test": {
+    "on": {
+     "success": 87.1,
+     "collisions": 0.0,
+     "closest_m": 0.216,
+     "err_cm": 6.4,
+     "seeds": [
+      86.7,
+      87.9,
+      86.7
+     ],
+     "tasks": {
+      "antipodal": 92,
+      "figure8": 63,
+      "formation": 77,
+      "pairs": 100,
+      "rows": 90,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 75.6,
+     "collisions": 0.21,
+     "closest_m": 0.034,
+     "err_cm": 5.9,
+     "seeds": [
+      67.5,
+      81.2,
+      77.9
+     ],
+     "tasks": {
+      "antipodal": 38,
+      "figure8": 89,
+      "formation": 77,
+      "pairs": 78,
+      "rows": 82,
+      "shuffle": 90
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.6,
+    "lead": 0.25,
+    "track": 0.67,
+    "sep": 2.0,
+    "sep_radius": 0.58
+   },
+   "filter": {},
+   "validation": 70.4
+  },
+  {
+   "problem": "off",
+   "searcher": "R2PO, own score",
+   "run": 2,
+   "test": {
+    "on": {
+     "success": 90.0,
+     "collisions": 0.0,
+     "closest_m": 0.232,
+     "err_cm": 7.1,
+     "seeds": [
+      88.3,
+      92.5,
+      89.2
+     ],
+     "tasks": {
+      "antipodal": 95,
+      "figure8": 76,
+      "formation": 77,
+      "pairs": 100,
+      "rows": 92,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 78.9,
+     "collisions": 0.18,
+     "closest_m": 0.026,
+     "err_cm": 7.0,
+     "seeds": [
+      69.6,
+      85.0,
+      82.1
+     ],
+     "tasks": {
+      "antipodal": 53,
+      "figure8": 90,
+      "formation": 76,
+      "pairs": 76,
+      "rows": 87,
+      "shuffle": 92
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 1.33,
+    "lead": 0.96,
+    "track": 0.0,
+    "sep": 2.0,
+    "sep_radius": 0.69
+   },
+   "filter": {},
+   "validation": 73.1
+  },
+  {
+   "problem": "off",
+   "searcher": "R2PO, own score",
+   "run": 3,
+   "test": {
+    "on": {
+     "success": 93.3,
+     "collisions": 0.0,
+     "closest_m": 0.21,
+     "err_cm": 5.8,
+     "seeds": [
+      92.9,
+      94.2,
+      92.9
+     ],
+     "tasks": {
+      "antipodal": 98,
+      "figure8": 79,
+      "formation": 83,
+      "pairs": 100,
+      "rows": 99,
+      "shuffle": 100
+     }
+    },
+    "off": {
+     "success": 76.0,
+     "collisions": 0.29,
+     "closest_m": 0.045,
+     "err_cm": 5.5,
+     "seeds": [
+      69.6,
+      81.7,
+      76.7
+     ],
+     "tasks": {
+      "antipodal": 32,
+      "figure8": 98,
+      "formation": 84,
+      "pairs": 70,
+      "rows": 88,
+      "shuffle": 84
+     }
+    }
+   },
+   "curve": null,
+   "adapter": {
+    "speed": 0.89,
+    "lead": 0.42,
+    "track": 0.58,
+    "sep": 2.0,
+    "sep_radius": 0.6
+   },
+   "filter": {},
+   "validation": 67.3
   },
   {
    "problem": "off",
@@ -3759,7 +4803,10 @@
   }
  ],
  "searcher_notes": {
-  "R2PO": "R2PO: an LLM proposes settings as unnamed numbers, a critic LLM reviews a flight and revises them, and the better of the two is kept. Each proposal is scored on 120 episodes.",
+  "Bayesian optimisation": "Gaussian-process Bayesian optimisation (Optuna), one setting at a time: 141 settings, each scored on 120 episodes, best picked on that score.",
+  "CMA-ES": "CMA-ES, 35 rounds of 4 settings: 141 settings, each scored on 120 episodes, best picked on that score.",
+  "R2PO, own score": "R2PO picking its best settings on its own 120-episode scores, like the other searches, instead of re-scoring candidates on 480 validation episodes.",
+  "R2PO": "R2PO: an LLM proposes settings as unnamed numbers, a critic LLM reviews a flight and revises them, and the better of the two is kept. Each proposal is scored on 120 episodes; its candidates were then re-scored on 480 validation episodes before the best was picked.",
   "Random search": "Settings sampled at random: 48 settings, each scored on 480 validation episodes.",
   "Random search, R2PO's budget": "Random search given R2PO's exact budget: 141 settings, each scored on 120 episodes.",
   "LLM": "gpt-oss:20b sees every earlier trial's per-task success, collisions and closest approach, and proposes 4 settings a round for 12 rounds.",

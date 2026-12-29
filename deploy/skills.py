@@ -1,0 +1,246 @@
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import math
+from collections import defaultdict
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+MODELS = ROOT / "deploy" / "models"
+CARDS = MODELS / "skill_cards.json"
+
+SKILLS = {
+    "ppo_crazyflie": {"policy": "deploy/models/crazyflie", "adapter": None,
+                      "label": "PPO fine-tuned on Crazyflie physics"},
+    "ppo_crazyflie_tuned": {"policy": "deploy/models/crazyflie", "adapter": "deploy/models/adapters/llm_filter_on.yaml",
+                            "label": "Crazyflie PPO with the LLM-tuned adapter"},
+    "ppo_crazyflie_spaced": {"policy": "deploy/models/crazyflie", "adapter": "deploy/models/adapters/r2po_filter_off.yaml",
+                             "label": "Crazyflie PPO with the R2PO adapter (slower, keeps further apart)"},
+    "ppo_pointmass": {"policy": "deploy/models/pointmass", "adapter": None,
+                      "label": "PPO trained on the point-mass simulator"},
+    "ppo_pointmass_tuned": {"policy": "deploy/models/pointmass", "adapter": "deploy/models/adapters/llm_filter_on.yaml",
+                            "label": "Point-mass PPO with the LLM-tuned adapter"},
+    "straight_line": {"policy": "greedy", "adapter": None,
+                      "label": "Straight to the target, with the collision filter"},
+}
+SPEEDS = (0.3, 0.5, 0.8)
+DEFAULT = ("ppo_crazyflie", 0.3)
+KINDS = ("hover", "formation", "goto", "figure8")
+
+
+def skill_paths(name: str) -> tuple[str, str | None]:
+    s = SKILLS[name]
+    policy = s["policy"] if s["policy"] == "greedy" else str(ROOT / s["policy"])
+    return policy, None if s["adapter"] is None else str(ROOT / s["adapter"])
+
+
+def task_set(n: int, rng: np.random.Generator) -> dict:
+    from deploy.nl_task import shape_points
+    from deploy.readiness import SHAPES, takeoff_line
+    out = {"hover": {"kind": "hover"}}
+    for name, size in SHAPES.items():
+        if name == "triangle" and n != 3:
+            continue
+        cx, cy = rng.uniform(-0.15, 0.15, 2)
+        rot = float(rng.uniform(0, 360)) if name in ("circle", "grid", "triangle") else float(rng.choice([0.0, 90.0]))
+        out[f"formation_{name}"] = {"kind": "formation",
+                                    "points": shape_points(name, n, float(cx), float(cy), 1.0, size, rot).tolist()}
+    start = takeoff_line(n)
+    perms = [list(range(n - 1, -1, -1))]
+    for _ in range(200):
+        if len(perms) == 4:
+            break
+        p = [int(x) for x in rng.permutation(n)]
+        if all(p[i] != i for i in range(n)) and p not in perms:
+            perms.append(p)
+    for j, p in enumerate(perms):
+        out[f"swap_{j}"] = {"kind": "goto", "goals": {f"cf{i}": [float(start[p[i], 0]), -0.9, 0.5] for i in range(n)}}
+    for speed in (0.2, 0.3, 0.4):
+        cx, cy = rng.uniform(-0.1, 0.1, 2)
+        out[f"figure8_{speed}"] = {"kind": "figure8", "figure8": {"center": [float(cx), float(cy)], "z": 0.75, "width": 1.0,
+                                                                  "length": 1.6, "rotation": 0.0, "speed": speed}}
+    return out
+
+
+def sweep_jobs(drones, seeds, task_seed, conditions, skills=None, speeds=SPEEDS):
+    jobs = []
+    for n in drones:
+        tasks = task_set(n, np.random.default_rng(task_seed * 100 + n))
+        for (tname, task), cond, seed in itertools.product(tasks.items(), conditions, seeds):
+            for name in skills or SKILLS:
+                policy, adapter = skill_paths(name)
+                for sp in speeds:
+                    jobs.append({"drones": n, "task_name": tname, "task": task, "speed_limit": sp, "plant": "crazyflie",
+                                 "condition": cond, "seed": seed, "policy": policy, "adapter": adapter, "skill": name})
+    return jobs
+
+
+def run_sweep(jobs, out: Path, workers: int):
+    from deploy.readiness import run_one
+    out.parent.mkdir(parents=True, exist_ok=True)
+    print(f"{len(jobs)} flights", flush=True)
+    with Pool(workers) as pool, out.open("w") as f:
+        for i, row in enumerate(pool.imap_unordered(run_one, jobs, chunksize=4), 1):
+            f.write(json.dumps(row) + "\n")
+            if i % 200 == 0 or i == len(jobs):
+                f.flush()
+                print(f"{i}/{len(jobs)} done", flush=True)
+
+
+def load_rows(path: Path) -> list[dict]:
+    rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    return [r for r in rows if r["status"] != "rejected"]
+
+
+def build_cards(rows: list[dict]) -> dict:
+    acc = defaultdict(lambda: {"flights": 0, "ok": 0, "times": [], "errors": [], "closest": math.inf})
+    for r in rows:
+        c = acc[(r["skill"], r["speed_limit"], r["kind"], r["drones"])]
+        c["flights"] += 1
+        c["closest"] = min(c["closest"], r["min_separation_m"])
+        if r["status"] == "ok":
+            c["ok"] += 1
+            if r["kind"] == "figure8":
+                c["errors"].append(r["final_error_cm"])
+            else:
+                c["times"].append(r["reached_s"])
+    cards = []
+    for (skill, speed, kind, n), c in sorted(acc.items()):
+        cards.append({"skill": skill, "speed": speed, "kind": kind, "drones": n, "flights": c["flights"], "ok": c["ok"],
+                      "mean_time_s": round(float(np.mean(c["times"])), 2) if c["times"] else None,
+                      "mean_error_cm": round(float(np.mean(c["errors"])), 2) if c["errors"] else None,
+                      "closest_m": round(c["closest"], 3)})
+    return {"speeds": list(SPEEDS), "skills": {k: v["label"] for k, v in SKILLS.items()}, "cards": cards}
+
+
+def lower_bound(ok: int, n: int, z: float = 1.64) -> float:
+    if n == 0:
+        return 0.0
+    p = ok / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    m = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return (c - m) / d
+
+
+def load_cards(path: Path = CARDS) -> dict:
+    return json.loads(Path(path).read_text())
+
+
+def select(cards: dict, kind: str, drones: int, cap: float, min_confidence: float = 0.9) -> dict:
+    entries = [c for c in cards["cards"] if c["kind"] == kind and c["speed"] <= cap + 1e-9]
+    if not entries:
+        return {"skill": DEFAULT[0], "speed": min(DEFAULT[1], cap), "reason": f"no skill card for {kind}; using the default"}
+    sizes = sorted({c["drones"] for c in entries})
+    n = min(sizes, key=lambda s: (abs(s - drones), -s))
+    entries = [c for c in entries if c["drones"] == n]
+    for c in entries:
+        c["confidence"] = lower_bound(c["ok"], c["flights"])
+        c["cost"] = c["mean_error_cm"] if kind == "figure8" else c["mean_time_s"]
+        if c["cost"] is None:
+            c["cost"] = math.inf
+    reliable = [c for c in entries if c["confidence"] >= min_confidence]
+    if reliable:
+        best = min(reliable, key=lambda c: (c["cost"], -c["confidence"], c["speed"]))
+        why = "fastest" if kind != "figure8" else "most accurate"
+        reason = (f"{why} skill that succeeded in at least {min_confidence:.0%} of {kind} flights with {n} drones "
+                  f"(lower bound; {best['ok']}/{best['flights']} succeeded)")
+    else:
+        best = max(entries, key=lambda c: (c["confidence"], -c["cost"], -c["speed"]))
+        reason = (f"no skill reached {min_confidence:.0%} on {kind} with {n} drones; most reliable one "
+                  f"({best['ok']}/{best['flights']} succeeded)")
+    return {"skill": best["skill"], "speed": best["speed"], "reason": reason,
+            "success": round(best["ok"] / best["flights"], 3), "card_drones": n}
+
+
+def evaluate(cards: dict, rows: list[dict], caps, min_confidence: float) -> dict:
+    groups = defaultdict(dict)
+    for r in rows:
+        key = (r["drones"], r["task_name"], r["condition"], r["seed"])
+        groups[key][(r["skill"], r["speed_limit"])] = r
+    complete = {k: v for k, v in groups.items() if len(v) == len(SKILLS) * len(SPEEDS)}
+
+    def score(picked):
+        ok = [r["status"] == "ok" for r in picked]
+        times = [r["reached_s"] for r in picked if r["status"] == "ok" and r["kind"] != "figure8"]
+        errs = [r["final_error_cm"] for r in picked if r["status"] == "ok" and r["kind"] == "figure8"]
+        by_kind = defaultdict(list)
+        for r in picked:
+            by_kind[r["kind"]].append(r["status"] == "ok")
+        return {"flights": len(picked), "success": round(100 * float(np.mean(ok)), 1),
+                "mean_time_s": round(float(np.mean(times)), 2) if times else None,
+                "figure8_error_cm": round(float(np.mean(errs)), 1) if errs else None,
+                "crashes": int(sum(r["crashed"] for r in picked)),
+                "by_kind": {k: round(100 * float(np.mean(v)), 1) for k, v in by_kind.items()}}
+
+    report = {"groups": len(complete), "caps": {}}
+    for cap in caps:
+        res = {}
+        picks = defaultdict(int)
+        chosen = []
+        for (n, _, _, _), runs in complete.items():
+            kind = next(iter(runs.values()))["kind"]
+            s = select(cards, kind, n, cap, min_confidence)
+            picks[f"{s['skill']}@{s['speed']}"] += 1
+            chosen.append(runs[(s["skill"], s["speed"])])
+        res["selector"] = score(chosen)
+        res["selector_picks"] = dict(sorted(picks.items(), key=lambda kv: -kv[1]))
+        for name in SKILLS:
+            for sp in SPEEDS:
+                if sp <= cap + 1e-9:
+                    res[f"{name}@{sp}"] = score([runs[(name, sp)] for runs in complete.values()])
+        report["caps"][str(cap)] = res
+    return report
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Skill library: build skill cards on Crazyflie physics, select, evaluate.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("sweep")
+    s.add_argument("--drones", default="3,4,6")
+    s.add_argument("--seeds", default="0,1,2")
+    s.add_argument("--task-seed", type=int, default=0)
+    s.add_argument("--conditions", default="nominal,harsh,windy")
+    s.add_argument("--workers", type=int, default=28)
+    s.add_argument("--out", required=True)
+    c = sub.add_parser("cards")
+    c.add_argument("--sweep", required=True)
+    c.add_argument("--out", default=str(CARDS))
+    e = sub.add_parser("evaluate")
+    e.add_argument("--sweep", required=True)
+    e.add_argument("--cards", default=str(CARDS))
+    e.add_argument("--caps", default="0.5,0.8")
+    e.add_argument("--min-confidence", type=float, default=0.9)
+    e.add_argument("--out")
+    q = sub.add_parser("select")
+    q.add_argument("--kind", required=True, choices=KINDS)
+    q.add_argument("--drones", type=int, required=True)
+    q.add_argument("--cap", type=float, default=0.8)
+    q.add_argument("--cards", default=str(CARDS))
+    args = ap.parse_args()
+    if args.cmd == "sweep":
+        jobs = sweep_jobs([int(x) for x in args.drones.split(",")], [int(x) for x in args.seeds.split(",")],
+                          args.task_seed, args.conditions.split(","))
+        run_sweep(jobs, Path(args.out), args.workers)
+    elif args.cmd == "cards":
+        cards = build_cards(load_rows(Path(args.sweep)))
+        Path(args.out).write_text(json.dumps(cards, indent=1))
+        print(f"{len(cards['cards'])} cards written to {args.out}")
+    elif args.cmd == "evaluate":
+        rep = evaluate(load_cards(Path(args.cards)), load_rows(Path(args.sweep)),
+                       [float(x) for x in args.caps.split(",")], args.min_confidence)
+        text = json.dumps(rep, indent=1)
+        if args.out:
+            Path(args.out).write_text(text)
+        print(text)
+    else:
+        print(json.dumps(select(load_cards(Path(args.cards)), args.kind, args.drones, args.cap), indent=1))
+
+
+if __name__ == "__main__":
+    main()

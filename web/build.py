@@ -15,11 +15,13 @@ FAMILIES = [
     ("ppo", "PPO"),
     ("training", "PPO training variants"),
     ("r2po", "R2PO alone"),
-    ("adapter", "PPO + adapter (LLM or random search)"),
+    ("adapter", "PPO + adapter (LLM, random search, BO or CMA-ES)"),
     ("combo", "PPO + R2PO"),
 ]
 
 NOTES = [
+    ("Bayesian optimisation for flying without", "Gaussian-process Bayesian optimisation tunes 5 command settings around frozen PPO, scored with the filter off. No retraining."),
+    ("CMA-ES for flying without", "CMA-ES tunes the same 5 command settings with the same budget. No retraining."),
     ("R2PO-tuned adapter for flying without", "R2PO tunes 5 command settings around frozen PPO, scored with the filter off. No retraining."),
     ("R2PO-tuned adapter", "R2PO tunes 9 settings (commands and filter) around frozen PPO, scored with the filter on. No retraining."),
     ("LLM-tuned adapter", "gpt-oss:20b proposes 9 settings around frozen PPO over 12 rounds, scored on 480 validation episodes."),
@@ -119,8 +121,11 @@ def leaderboard():
 
 SEARCHES = {
     "off": {
+        "Bayesian optimisation": ["2026-12-29_115946_adapter_tune_off_bo_s0_bo_search", "2026-12-29_122339_adapter_tune_off_bo_s1_bo_search", "2026-12-29_124636_adapter_tune_off_bo_s2_bo_search", "2026-12-29_130950_adapter_tune_off_bo_s3_bo_search", "2026-12-29_133353_adapter_tune_off_bo_s4_bo_search", "2026-12-29_135324_adapter_tune_off_bo_s5_bo_search"],
+        "CMA-ES": ["2026-12-29_115122_adapter_tune_off_cmaes_s0_cmaes_search", "2026-12-29_121142_adapter_tune_off_cmaes_s1_cmaes_search", "2026-12-29_123439_adapter_tune_off_cmaes_s2_cmaes_search", "2026-12-29_125853_adapter_tune_off_cmaes_s3_cmaes_search", "2026-12-29_132159_adapter_tune_off_cmaes_s4_cmaes_search", "2026-12-29_134604_adapter_tune_off_cmaes_s5_cmaes_search"],
         "R2PO": ["2026-12-25_140636_r2po_adapter_off_s0", "2026-12-25_161820_r2po_adapter_off_s1", "2026-12-25_213500_r2po_adapter_off_s2"],
-        "Random search, R2PO's budget": ["2026-12-25_205836_adapter_tune_off_budget_s0_random_search", "2026-12-25_210431_adapter_tune_off_budget_s1_random_search", "2026-12-25_211300_adapter_tune_off_budget_s2_random_search"],
+        "Random search, R2PO's budget": ["2026-12-25_205836_adapter_tune_off_budget_s0_random_search", "2026-12-25_210431_adapter_tune_off_budget_s1_random_search", "2026-12-25_211300_adapter_tune_off_budget_s2_random_search", "2026-12-29_140026_adapter_tune_off_budget_s3_random_search", "2026-12-29_140710_adapter_tune_off_budget_s4_random_search", "2026-12-29_141357_adapter_tune_off_budget_s5_random_search"],
+        "R2PO, own score": ["2026-12-29_115130_r2po_adapter_off_s3", "2026-12-29_122921_r2po_adapter_off_s4", "2026-12-29_130827_r2po_adapter_off_s5"],
         "LLM + flight traces": ["2026-12-25_205836_adapter_tune_off_traces_s0_llm_traces_search", "2026-12-25_210957_adapter_tune_off_traces_s1_llm_traces_search", "2026-12-25_212252_adapter_tune_off_traces_s2_llm_traces_search"],
         "Random search": ["2026-12-25_131234_adapter_tune_off_s0_random_search", "2026-12-25_131903_adapter_tune_off_s1_random_search", "2026-12-25_132820_adapter_tune_off_s2_random_search"],
         "LLM": ["2026-12-25_135329_adapter_tune_off_s0_llm_search", "2026-12-25_150503_adapter_tune_off_s1_llm_search", "2026-12-25_153229_adapter_tune_off_s2_llm_search"],
@@ -137,8 +142,11 @@ SEARCHES = {
 }
 
 BENCH = {
+    ("off", "Bayesian optimisation"): [f"off_bo_{j}" for j in range(6)],
+    ("off", "CMA-ES"): [f"off_cmaes_{j}" for j in range(6)],
     ("off", "R2PO"): ["off_r2po_0", "off_r2po_1", "off_r2po_2"],
-    ("off", "Random search, R2PO's budget"): ["off_randbudget_0", "off_randbudget_1", "off_randbudget_2"],
+    ("off", "R2PO, own score"): ["off_r2po_3", "off_r2po_4", "off_r2po_5"],
+    ("off", "Random search, R2PO's budget"): [f"off_randbudget_{j}" for j in range(6)],
     ("off", "LLM + flight traces"): ["off_llmtraces_0", "off_llmtraces_1", "off_llmtraces_2"],
     ("off", "Random search"): ["off_random_0", "off_random_1", "off_random_2"],
     ("off", "LLM"): ["off_llm_0", "off_llm_1", "off_llm_2"],
@@ -150,7 +158,10 @@ BENCH = {
 }
 
 SEARCHER_NOTE = {
-    "R2PO": "R2PO: an LLM proposes settings as unnamed numbers, a critic LLM reviews a flight and revises them, and the better of the two is kept. Each proposal is scored on 120 episodes.",
+    "Bayesian optimisation": "Gaussian-process Bayesian optimisation (Optuna), one setting at a time: 141 settings, each scored on 120 episodes, best picked on that score.",
+    "CMA-ES": "CMA-ES, 35 rounds of 4 settings: 141 settings, each scored on 120 episodes, best picked on that score.",
+    "R2PO, own score": "R2PO picking its best settings on its own 120-episode scores, like the other searches, instead of re-scoring candidates on 480 validation episodes.",
+    "R2PO": "R2PO: an LLM proposes settings as unnamed numbers, a critic LLM reviews a flight and revises them, and the better of the two is kept. Each proposal is scored on 120 episodes; its candidates were then re-scored on 480 validation episodes before the best was picked.",
     "Random search": "Settings sampled at random: 48 settings, each scored on 480 validation episodes.",
     "Random search, R2PO's budget": "Random search given R2PO's exact budget: 141 settings, each scored on 120 episodes.",
     "LLM": "gpt-oss:20b sees every earlier trial's per-task success, collisions and closest approach, and proposes 4 settings a round for 12 rounds.",
@@ -181,7 +192,7 @@ def summarise(d):
 
 def curve(folder):
     f = RUNS / folder / "trials.jsonl"
-    if not f.exists():
+    if folder.startswith("2026-12-29") or not f.exists():
         return None
     scores = [json.loads(l)["score"] for l in f.read_text().splitlines() if l.strip()]
     best, out = 0, []
@@ -233,7 +244,7 @@ def ppo_reference():
 
 def main():
     data = {
-        "updated": "28 December 2026",
+        "updated": "29 December 2026",
         "tasks": TASKS,
         "families": [{"id": i, "label": l} for i, l in FAMILIES],
         "leaderboard": leaderboard(),
