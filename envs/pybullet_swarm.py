@@ -15,6 +15,7 @@ PYBULLET_DEFAULTS = {
     "ctrl_freq": 100,
     "gui": False,
     "crash_tilt_deg": 80.0,
+    "cmd_delay_steps": [0, 0],
 }
 
 
@@ -41,6 +42,7 @@ class PyBulletSwarmCore(SwarmCore):
         self.aviary.reset()
         self.pid = [DSLPIDControl(drone_model=DroneModel.CF2X) for _ in range(self.N)]
         self.crashed = np.zeros(self.N, dtype=bool)
+        self.cmd_queue = []
         self._place_drones()
 
     def _place_drones(self):
@@ -53,6 +55,8 @@ class PyBulletSwarmCore(SwarmCore):
         a.last_clipped_action = np.tile(a.HOVER_RPM, (self.N, 4)).astype(float)
         a._updateAndStoreKinematicInformation()
         self.crashed[:] = False
+        lo, hi = self.pb["cmd_delay_steps"]
+        self.cmd_queue = [np.zeros((1, self.N, 3))] * int(self.rng.integers(lo, hi + 1))
 
     def _reset_episode(self, m: int, first: bool):
         super()._reset_episode(m, first)
@@ -61,6 +65,9 @@ class PyBulletSwarmCore(SwarmCore):
 
     def _integrate(self, v_safe: np.ndarray) -> np.ndarray:
         a = self.aviary
+        if self.cmd_queue:
+            self.cmd_queue.append(np.array(v_safe, dtype=np.float64))
+            v_safe = self.cmd_queue.pop(0)
         exposure = self._downwash_exposure()
         tilt_max = np.deg2rad(self.pb["crash_tilt_deg"])
         for _ in range(self.ticks):

@@ -68,6 +68,38 @@ _NESTED = {"reward": DEFAULT_REWARD, "collision_filter": COLLISION_FILTER_DEFAUL
            "downwash": DOWNWASH_DEFAULTS, "replay": REPLAY_DEFAULTS}
 
 
+def build_observation(pos, vel, tgt, tgt_vel, max_speed, box_lo, box_hi, prev_action, k: int) -> np.ndarray:
+    pos, vel = np.asarray(pos, dtype=np.float64), np.asarray(vel, dtype=np.float64)
+    M, N = pos.shape[0], pos.shape[1]
+    rel_t = np.clip(tgt - pos, -2.5, 2.5)
+    cons = np.concatenate([
+        (max_speed / V_REF)[..., None],
+        (box_lo - ARENA_CENTER) / ARENA_HALF,
+        (box_hi - ARENA_CENTER) / ARENA_HALF,
+    ], -1)
+    rel_p = pos[:, None, :, :] - pos[:, :, None, :]
+    rel_v = vel[:, None, :, :] - vel[:, :, None, :]
+    d = np.linalg.norm(rel_p, axis=-1)
+    d[:, np.arange(N), np.arange(N)] = np.inf
+    kk = min(k, N - 1)
+    nb = np.zeros((M, N, k, 7))
+    if kk > 0:
+        idx = np.argsort(d, axis=-1)[..., :kk]
+        nb[..., :kk, 0:3] = np.take_along_axis(rel_p, idx[..., None], axis=2)
+        nb[..., :kk, 3:6] = np.take_along_axis(rel_v, idx[..., None], axis=2) / V_REF
+        nb[..., :kk, 6] = 1.0
+    obs = np.concatenate([
+        (pos - ARENA_CENTER) / ARENA_HALF,
+        vel / V_REF,
+        rel_t,
+        tgt_vel / V_REF,
+        cons,
+        prev_action,
+        nb.reshape(M, N, 7 * k),
+    ], -1)
+    return obs.astype(np.float32)
+
+
 def merge_env_config(cfg: dict | None) -> dict:
     cfg = cfg or {}
     out = {**DEFAULT_ENV, **cfg}
@@ -423,36 +455,7 @@ class SwarmCore:
         }
 
     def observe(self) -> np.ndarray:
-        M, N, k = self.M, self.N, self.k
         pos_obs = self.pos + self.rng.normal(0, self.cfg["obs_pos_noise"], self.pos.shape)
         tgt, tgt_vel = self.targets()
-        rel_t = np.clip(tgt - pos_obs, -2.5, 2.5)
-
-        cons = np.concatenate([
-            (self.max_speed / V_REF)[..., None],
-            (self.box_lo - ARENA_CENTER) / ARENA_HALF,
-            (self.box_hi - ARENA_CENTER) / ARENA_HALF,
-        ], -1)
-
-        rel_p = pos_obs[:, None, :, :] - pos_obs[:, :, None, :]
-        rel_v = self.vel[:, None, :, :] - self.vel[:, :, None, :]
-        d = np.linalg.norm(rel_p, axis=-1)
-        d[:, np.arange(N), np.arange(N)] = np.inf
-        kk = min(k, N - 1)
-        nb = np.zeros((M, N, k, 7))
-        if kk > 0:
-            idx = np.argsort(d, axis=-1)[..., :kk]
-            nb[..., :kk, 0:3] = np.take_along_axis(rel_p, idx[..., None], axis=2)
-            nb[..., :kk, 3:6] = np.take_along_axis(rel_v, idx[..., None], axis=2) / V_REF
-            nb[..., :kk, 6] = 1.0
-
-        obs = np.concatenate([
-            (pos_obs - ARENA_CENTER) / ARENA_HALF,
-            self.vel / V_REF,
-            rel_t,
-            tgt_vel / V_REF,
-            cons,
-            self.prev_action,
-            nb.reshape(M, N, 7 * k),
-        ], -1)
-        return obs.astype(np.float32)
+        return build_observation(pos_obs, self.vel, tgt, tgt_vel, self.max_speed,
+                                 self.box_lo, self.box_hi, self.prev_action, self.k)

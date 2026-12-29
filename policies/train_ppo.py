@@ -97,7 +97,11 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
     write_status(run_dir, state="starting", name=cfg["name"], seed=seed)
 
     set_random_seed(seed)
-    env = SwarmVecEnv(cfg["env"], n_worlds=int(cfg["n_worlds"]), seed=seed)
+    if cfg.get("sim") == "pybullet":
+        from envs.pybullet_vec_env import PyBulletVecEnv
+        env = PyBulletVecEnv(cfg["env"], n_workers=int(cfg["n_worlds"]), seed=seed, pybullet=cfg.get("pybullet"))
+    else:
+        env = SwarmVecEnv(cfg["env"], n_worlds=int(cfg["n_worlds"]), seed=seed)
     model = build_model(cfg, env, seed, run_dir)
     model.set_logger(configure(str(run_dir), ["csv", "tensorboard"]))
 
@@ -129,6 +133,7 @@ def train_one(cfg: dict, seed: int, run_name: str | None = None) -> Path:
     if (run_dir / "STOP").exists():
         state = "stopped"
     model.save(run_dir / "model_final")
+    env.close()
     write_status(run_dir, state=state, timesteps=int(model.num_timesteps))
     print(f"[train] {state}: {run_dir}")
     return run_dir

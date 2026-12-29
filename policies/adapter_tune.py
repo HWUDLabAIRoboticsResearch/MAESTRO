@@ -237,7 +237,48 @@ def answer_schema(space: dict) -> dict:
                                                   "properties": {"reason": {"type": "string"}, "settings": settings}}}}}
 
 
+def _unit(space: dict, settings: dict) -> list[float]:
+    return [(float(settings[n]) - float(s["low"])) / (float(s["high"]) - float(s["low"])) for n, s in space.items()]
+
+
+def _from_unit(space: dict, x) -> dict:
+    return clamp(space, {n: float(s["low"]) + float(np.clip(v, 0.0, 1.0)) * (float(s["high"]) - float(s["low"]))
+                         for (n, s), v in zip(space.items(), x)})
+
+
+def model_based(spec: dict, space: dict, base: dict, trials: list[dict], k: int) -> list[dict]:
+    st = spec.setdefault("_state", {})
+    seed = int(spec.get("seed", 0))
+    if spec["mode"] == "cmaes":
+        import cma
+        if "es" not in st:
+            st["es"] = cma.CMAEvolutionStrategy(_unit(space, base), 0.3, {"bounds": [0, 1], "popsize": k,
+                                                                          "seed": seed + 1, "verbose": -9})
+            st["asked"] = []
+        es = st["es"]
+        if st["asked"]:
+            es.tell(st["asked"], [-t["score"] for t in trials[-len(st["asked"]):]])
+        st["asked"] = es.ask()
+        return [{"source": "cmaes", "reason": "", "settings": _from_unit(space, x)} for x in st["asked"]]
+    import optuna
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    dists = {n: optuna.distributions.FloatDistribution(float(s["low"]), float(s["high"])) for n, s in space.items()}
+    if "study" not in st:
+        st["study"] = optuna.create_study(direction="maximize", sampler=optuna.samplers.GPSampler(seed=seed))
+        st["pending"] = []
+        if trials:
+            st["study"].add_trial(optuna.trial.create_trial(
+                params={n: float(trials[0]["settings"][n]) for n in space}, distributions=dists, value=trials[0]["score"]))
+    study = st["study"]
+    for tr, t in zip(st["pending"], trials[len(trials) - len(st["pending"]):]):
+        study.tell(tr, t["score"])
+    st["pending"] = [study.ask(dists) for _ in range(k)]
+    return [{"source": "bo", "reason": "", "settings": clamp(space, dict(tr.params))} for tr in st["pending"]]
+
+
 def propose(spec, space, base, trials, reference, k, rng, log_dir, rnd):
+    if spec["mode"] in ("cmaes", "bo"):
+        return model_based(spec, space, base, trials, k)
     if spec["mode"] == "random":
         return [{"source": "random", "reason": "", "settings": random_settings(space, rng)} for _ in range(k)]
     llm, prompt = spec["llm"], build_prompt(spec, base, trials, reference, k)
@@ -268,7 +309,7 @@ def propose(spec, space, base, trials, reference, k, rng, log_dir, rnd):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="experiments/configs/adapter_tune.yaml")
-    ap.add_argument("--mode", choices=["llm", "llm_traces", "random"], help="override the mode in the config")
+    ap.add_argument("--mode", choices=["llm", "llm_traces", "random", "cmaes", "bo"], help="override the mode in the config")
     ap.add_argument("--name", help="override the search name")
     ap.add_argument("--rounds", type=int)
     ap.add_argument("--candidates", type=int)

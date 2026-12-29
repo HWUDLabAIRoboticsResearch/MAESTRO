@@ -1,0 +1,109 @@
+name: ppo_swarm_safe
+seeds:
+- 0
+- 1
+- 2
+total_timesteps: 30000000
+n_worlds: 16
+env:
+  n_drones: 10
+  dt: 0.1
+  episode_seconds: 20.0
+  k_neighbours: 4
+  tau_range:
+  - 0.15
+  - 0.35
+  accel_max: 3.0
+  vel_noise: 0.02
+  obs_pos_noise: 0.005
+  start_min_spacing: 0.35
+  constraint_randomization: true
+  p_heterogeneous: 0.6
+  tasks:
+    formation: 0.3
+    figure8: 0.3
+    swap: 0.4
+  shapes: null
+  swap_variants: null
+  formation_spacing: 0.35
+  figure8_speed:
+  - 0.15
+  - 0.6
+  figure8_spacing: 0.3
+  success_tol:
+    formation: 0.1
+    figure8: 0.15
+    swap: 0.1
+  swap_active: null
+  collision_filter:
+    enabled: true
+    d_safe: 0.25
+    z_scale: 2.0
+    gamma: 3.0
+    lookahead: 0.25
+    deadlock_bias: 0.1
+    iters: 8
+  downwash:
+    enabled: true
+    radius: 0.15
+    height: 0.5
+    accel: 2.0
+    noise: 0.05
+  replay:
+    prob: 0.2
+    size: 256
+    trigger: failure
+  curriculum:
+    swap_active:
+    - - 0.0
+      - 4
+    - - 0.4
+      - 10
+  reward:
+    progress: 1.0
+    distance: 0.5
+    precision: 0.5
+    precision_sigma: 0.08
+    collision: 2.0
+    proximity: 0.5
+    safe_dist: 0.35
+    smooth: 0.05
+    boundary: 0.5
+    intervention: 0.5
+    downwash: 0.0
+ppo:
+  learning_rate: 0.0003
+  lr_schedule: linear
+  n_steps: 256
+  batch_size: 8192
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  target_kl: 0.03
+  device: cpu
+  policy_kwargs:
+    net_arch:
+      pi:
+      - 256
+      - 256
+      vf:
+      - 256
+      - 256
+    activation_fn: tanh
+    log_std_init: -0.5
+eval:
+  every_rollouts: 10
+  episodes: 2
+  fleets:
+  - homogeneous_10
+  - mixed_10
+  tasks:
+  - formation
+  - figure8
+  - swap
+checkpoint_every_rollouts: 50
+seed: 0

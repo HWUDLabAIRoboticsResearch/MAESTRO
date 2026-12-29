@@ -1,0 +1,13 @@
+trial: 9
+score: 1.0
+adapter:
+  speed: 1.4
+  lead: 0.2
+  track: 0.9
+  sep: 0.35
+  sep_radius: 0.55
+filter:
+  gamma: 10.0
+  lookahead: 0.1
+  d_safe: 0.25
+  deadlock_bias: 0.2

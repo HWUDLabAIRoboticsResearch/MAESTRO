@@ -231,3 +231,7 @@ policies/checkpoints/*
 
 # Internal project plan, kept local
 INSTRUCTIONS.md
+
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/

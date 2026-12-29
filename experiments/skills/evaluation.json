@@ -1,0 +1,436 @@
+{
+ "groups": 198,
+ "caps": {
+  "0.5": {
+   "selector": {
+    "flights": 198,
+    "success": 100.0,
+    "mean_time_s": 6.84,
+    "figure8_error_cm": 2.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 100.0,
+     "figure8": 100.0
+    }
+   },
+   "selector_picks": {
+    "ppo_crazyflie@0.3": 66,
+    "ppo_pointmass@0.5": 60,
+    "ppo_crazyflie_tuned@0.3": 54,
+    "ppo_crazyflie@0.5": 18
+   },
+   "ppo_crazyflie@0.3": {
+    "flights": 198,
+    "success": 100.0,
+    "mean_time_s": 8.23,
+    "figure8_error_cm": 9.3,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 100.0,
+     "figure8": 100.0
+    }
+   },
+   "ppo_crazyflie@0.5": {
+    "flights": 198,
+    "success": 100.0,
+    "mean_time_s": 5.68,
+    "figure8_error_cm": 3.6,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 100.0,
+     "figure8": 100.0
+    }
+   },
+   "ppo_crazyflie_tuned@0.3": {
+    "flights": 198,
+    "success": 77.3,
+    "mean_time_s": 7.1,
+    "figure8_error_cm": 2.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 95.0,
+     "goto": 36.4,
+     "figure8": 100.0
+    }
+   },
+   "ppo_crazyflie_tuned@0.5": {
+    "flights": 198,
+    "success": 70.7,
+    "mean_time_s": 4.32,
+    "figure8_error_cm": 3.3,
+    "crashes": 5,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 90.0,
+     "goto": 27.3,
+     "figure8": 92.6
+    }
+   },
+   "ppo_crazyflie_spaced@0.3": {
+    "flights": 198,
+    "success": 75.8,
+    "mean_time_s": 8.78,
+    "figure8_error_cm": 13.1,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 75.8,
+     "figure8": 40.7
+    }
+   },
+   "ppo_crazyflie_spaced@0.5": {
+    "flights": 198,
+    "success": 65.2,
+    "mean_time_s": 5.02,
+    "figure8_error_cm": 9.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 50.0,
+     "formation": 91.7,
+     "goto": 31.8,
+     "figure8": 81.5
+    }
+   },
+   "ppo_pointmass@0.3": {
+    "flights": 198,
+    "success": 100.0,
+    "mean_time_s": 7.24,
+    "figure8_error_cm": 6.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 100.0,
+     "figure8": 100.0
+    }
+   },
+   "ppo_pointmass@0.5": {
+    "flights": 198,
+    "success": 93.4,
+    "mean_time_s": 4.9,
+    "figure8_error_cm": 3.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 80.3,
+     "figure8": 100.0
+    }
+   },
+   "ppo_pointmass_tuned@0.3": {
+    "flights": 198,
+    "success": 71.7,
+    "mean_time_s": 6.67,
+    "figure8_error_cm": 3.3,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 93.3,
+     "goto": 21.2,
+     "figure8": 100.0
+    }
+   },
+   "ppo_pointmass_tuned@0.5": {
+    "flights": 198,
+    "success": 34.8,
+    "mean_time_s": 0.9,
+    "figure8_error_cm": 9.6,
+    "crashes": 20,
+    "by_kind": {
+     "hover": 88.9,
+     "formation": 0.0,
+     "goto": 0.0,
+     "figure8": 98.1
+    }
+   },
+   "straight_line@0.3": {
+    "flights": 198,
+    "success": 94.4,
+    "mean_time_s": 8.83,
+    "figure8_error_cm": 10.6,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 98.3,
+     "goto": 84.8,
+     "figure8": 100.0
+    }
+   },
+   "straight_line@0.5": {
+    "flights": 198,
+    "success": 90.4,
+    "mean_time_s": 5.71,
+    "figure8_error_cm": 5.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 71.2,
+     "figure8": 100.0
+    }
+   }
+  },
+  "0.8": {
+   "selector": {
+    "flights": 198,
+    "success": 99.0,
+    "mean_time_s": 6.17,
+    "figure8_error_cm": 1.7,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 97.0,
+     "figure8": 100.0
+    }
+   },
+   "selector_picks": {
+    "ppo_crazyflie@0.8": 78,
+    "ppo_crazyflie@0.3": 66,
+    "straight_line@0.8": 54
+   },
+   "ppo_crazyflie@0.3": {
+    "flights": 198,
+    "success": 100.0,
+    "mean_time_s": 8.23,
+    "figure8_error_cm": 9.3,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 100.0,
+     "figure8": 100.0
+    }
+   },
+   "ppo_crazyflie@0.5": {
+    "flights": 198,
+    "success": 100.0,
+    "mean_time_s": 5.68,
+    "figure8_error_cm": 3.6,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 100.0,
+     "figure8": 100.0
+    }
+   },
+   "ppo_crazyflie@0.8": {
+    "flights": 198,
+    "success": 96.0,
+    "mean_time_s": 4.31,
+    "figure8_error_cm": 3.8,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 87.9,
+     "figure8": 100.0
+    }
+   },
+   "ppo_crazyflie_tuned@0.3": {
+    "flights": 198,
+    "success": 77.3,
+    "mean_time_s": 7.1,
+    "figure8_error_cm": 2.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 95.0,
+     "goto": 36.4,
+     "figure8": 100.0
+    }
+   },
+   "ppo_crazyflie_tuned@0.5": {
+    "flights": 198,
+    "success": 70.7,
+    "mean_time_s": 4.32,
+    "figure8_error_cm": 3.3,
+    "crashes": 5,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 90.0,
+     "goto": 27.3,
+     "figure8": 92.6
+    }
+   },
+   "ppo_crazyflie_tuned@0.8": {
+    "flights": 198,
+    "success": 22.7,
+    "mean_time_s": 1.64,
+    "figure8_error_cm": 10.8,
+    "crashes": 180,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 13.3,
+     "goto": 0.0,
+     "figure8": 35.2
+    }
+   },
+   "ppo_crazyflie_spaced@0.3": {
+    "flights": 198,
+    "success": 75.8,
+    "mean_time_s": 8.78,
+    "figure8_error_cm": 13.1,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 75.8,
+     "figure8": 40.7
+    }
+   },
+   "ppo_crazyflie_spaced@0.5": {
+    "flights": 198,
+    "success": 65.2,
+    "mean_time_s": 5.02,
+    "figure8_error_cm": 9.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 50.0,
+     "formation": 91.7,
+     "goto": 31.8,
+     "figure8": 81.5
+    }
+   },
+   "ppo_crazyflie_spaced@0.8": {
+    "flights": 198,
+    "success": 64.1,
+    "mean_time_s": 3.96,
+    "figure8_error_cm": 4.3,
+    "crashes": 3,
+    "by_kind": {
+     "hover": 33.3,
+     "formation": 81.7,
+     "goto": 27.3,
+     "figure8": 100.0
+    }
+   },
+   "ppo_pointmass@0.3": {
+    "flights": 198,
+    "success": 100.0,
+    "mean_time_s": 7.24,
+    "figure8_error_cm": 6.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 100.0,
+     "figure8": 100.0
+    }
+   },
+   "ppo_pointmass@0.5": {
+    "flights": 198,
+    "success": 93.4,
+    "mean_time_s": 4.9,
+    "figure8_error_cm": 3.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 80.3,
+     "figure8": 100.0
+    }
+   },
+   "ppo_pointmass@0.8": {
+    "flights": 198,
+    "success": 26.8,
+    "mean_time_s": 1.13,
+    "figure8_error_cm": 12.3,
+    "crashes": 30,
+    "by_kind": {
+     "hover": 88.9,
+     "formation": 0.0,
+     "goto": 3.0,
+     "figure8": 64.8
+    }
+   },
+   "ppo_pointmass_tuned@0.3": {
+    "flights": 198,
+    "success": 71.7,
+    "mean_time_s": 6.67,
+    "figure8_error_cm": 3.3,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 93.3,
+     "goto": 21.2,
+     "figure8": 100.0
+    }
+   },
+   "ppo_pointmass_tuned@0.5": {
+    "flights": 198,
+    "success": 34.8,
+    "mean_time_s": 0.9,
+    "figure8_error_cm": 9.6,
+    "crashes": 20,
+    "by_kind": {
+     "hover": 88.9,
+     "formation": 0.0,
+     "goto": 0.0,
+     "figure8": 98.1
+    }
+   },
+   "ppo_pointmass_tuned@0.8": {
+    "flights": 198,
+    "success": 7.1,
+    "mean_time_s": 0.9,
+    "figure8_error_cm": null,
+    "crashes": 171,
+    "by_kind": {
+     "hover": 77.8,
+     "formation": 0.0,
+     "goto": 0.0,
+     "figure8": 0.0
+    }
+   },
+   "straight_line@0.3": {
+    "flights": 198,
+    "success": 94.4,
+    "mean_time_s": 8.83,
+    "figure8_error_cm": 10.6,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 98.3,
+     "goto": 84.8,
+     "figure8": 100.0
+    }
+   },
+   "straight_line@0.5": {
+    "flights": 198,
+    "success": 90.4,
+    "mean_time_s": 5.71,
+    "figure8_error_cm": 5.5,
+    "crashes": 0,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 100.0,
+     "goto": 71.2,
+     "figure8": 100.0
+    }
+   },
+   "straight_line@0.8": {
+    "flights": 198,
+    "success": 86.4,
+    "mean_time_s": 4.65,
+    "figure8_error_cm": 1.7,
+    "crashes": 1,
+    "by_kind": {
+     "hover": 100.0,
+     "formation": 98.3,
+     "goto": 60.6,
+     "figure8": 100.0
+    }
+   }
+  }
+ }
+}
