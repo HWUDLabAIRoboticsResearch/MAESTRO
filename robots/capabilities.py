@@ -22,6 +22,8 @@ class RobotProfile:
     region: tuple[float, float, float, float] | None = None
     endurance_s: float = 300.0
     equipment: list[str] = field(default_factory=list)
+    tau_scale: float = 1.0
+    accel_scale: float = 1.0
 
     def box(self) -> tuple[np.ndarray, np.ndarray]:
         lo, hi = ARENA_LO.copy(), ARENA_HI.copy()
@@ -41,6 +43,14 @@ class FleetConstraints:
     max_speed: np.ndarray
     box_lo: np.ndarray
     box_hi: np.ndarray
+    tau_scale: np.ndarray | None = None
+    accel_scale: np.ndarray | None = None
+    profiles: list[str] | None = None
+
+    def __post_init__(self):
+        n = len(self.ids)
+        self.tau_scale = np.ones(n) if self.tau_scale is None else np.asarray(self.tau_scale, dtype=np.float64)
+        self.accel_scale = np.ones(n) if self.accel_scale is None else np.asarray(self.accel_scale, dtype=np.float64)
 
     @property
     def n(self) -> int:
@@ -72,6 +82,9 @@ def fleet_constraints(fleet: str | Path) -> FleetConstraints:
         max_speed=np.array([profiles[d["profile"]].max_speed for d in drones], dtype=np.float64),
         box_lo=np.stack([b[0] for b in boxes]),
         box_hi=np.stack([b[1] for b in boxes]),
+        tau_scale=np.array([profiles[d["profile"]].tau_scale for d in drones], dtype=np.float64),
+        accel_scale=np.array([profiles[d["profile"]].accel_scale for d in drones], dtype=np.float64),
+        profiles=[d["profile"] for d in drones],
     )
 
 

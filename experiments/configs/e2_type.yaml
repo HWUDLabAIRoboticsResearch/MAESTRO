@@ -1,0 +1,40 @@
+name: e2_type
+mode: llm
+policy: experiments/runs/2026-12-24_183858_ppo_swarm_safe_s0/model_final.zip
+rounds: 12
+candidates: 4
+seed: 0
+workers: 20
+
+llm:
+  model: gpt-oss:20b
+  url: http://localhost:11434
+  num_ctx: 32768
+  num_predict: 16000
+  temperature: 0.4
+  attempts: 3
+
+eval:
+  fleets: [homogeneous_10, mixed_10, sluggish_10]
+  episodes: 40
+  seed: 30000
+  chunk: 10
+  filter_on: false
+  time_weight: 0.2
+
+space:
+  adapter.standard.speed: {low: 0.2, high: 1.5, default: 1.0}
+  adapter.slow.speed: {low: 0.2, high: 1.5, default: 1.0}
+  adapter.sluggish.speed: {low: 0.2, high: 1.5, default: 1.0}
+  adapter.standard.lead: {low: 0.0, high: 2.0, default: 0.0}
+  adapter.slow.lead: {low: 0.0, high: 2.0, default: 0.0}
+  adapter.sluggish.lead: {low: 0.0, high: 2.0, default: 0.0}
+  adapter.standard.track: {low: 0.0, high: 2.0, default: 0.0}
+  adapter.slow.track: {low: 0.0, high: 2.0, default: 0.0}
+  adapter.sluggish.track: {low: 0.0, high: 2.0, default: 0.0}
+  adapter.standard.sep: {low: 0.0, high: 6.0, default: 0.0}
+  adapter.slow.sep: {low: 0.0, high: 6.0, default: 0.0}
+  adapter.sluggish.sep: {low: 0.0, high: 6.0, default: 0.0}
+  adapter.standard.sep_radius: {low: 0.2, high: 1.0, default: 0.4}
+  adapter.slow.sep_radius: {low: 0.2, high: 1.0, default: 0.4}
+  adapter.sluggish.sep_radius: {low: 0.2, high: 1.0, default: 0.4}

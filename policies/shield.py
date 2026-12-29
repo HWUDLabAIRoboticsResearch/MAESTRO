@@ -10,7 +10,8 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 
 SHIELD_DEFAULTS = {"coef": 1.0, "epochs": 2, "batch_size": 8192, "min_labels": 256, "max_shift": 0.02,
-                   "probe": 8192, "learning_rate": 1.0e-4, "mask_weight": 1.0, "only_filter_off": False}
+                   "probe": 8192, "learning_rate": 1.0e-4, "mask_weight": 1.0, "only_filter_off": False,
+                   "off_support": False, "off_support_every": 4, "off_support_weight": 4.0}
 AUTONOMY_DEFAULTS = {"enabled": True, "min_off": 0.3, "max_off": 0.9, "ref_collisions": 2.0, "ema": 0.9}
 
 
@@ -19,7 +20,7 @@ class ShieldPPO(PPO):
 
     def _excluded_save_params(self):
         return [*super()._excluded_save_params(), "_shield_obs", "_shield_label", "_shield_mask", "_shield_use", "_shield_opt",
-                "_shield_teacher"]
+                "_shield_teacher", "_synth_obs", "_synth_label", "_synth_rng"]
 
     def configure_shield(self, cfg: dict | None):
         self.shield_cfg = {**SHIELD_DEFAULTS, **(cfg or {})}
@@ -31,6 +32,8 @@ class ShieldPPO(PPO):
         actor = [*self.policy.mlp_extractor.policy_net.parameters(), *self.policy.action_net.parameters()]
         self._shield_opt = torch.optim.Adam(actor, lr=float(self.shield_cfg["learning_rate"]))
         self._shield_teacher = None
+        self._synth_obs, self._synth_label = [], []
+        self._synth_rng = np.random.default_rng(0)
 
     def teacher_mean(self, obs: np.ndarray) -> np.ndarray:
         if self._shield_teacher is None:
@@ -45,6 +48,11 @@ class ShieldPPO(PPO):
         self._shield_mask[step] = mask
         self._shield_use[step] = use
 
+    def record_synthetic(self, obs: np.ndarray, label: np.ndarray, mask: np.ndarray):
+        if mask.any():
+            self._synth_obs.append(obs[mask])
+            self._synth_label.append(label[mask])
+
     def train(self) -> None:
         super().train()
         self._distill()
@@ -58,9 +66,16 @@ class ShieldPPO(PPO):
         if cfg["coef"] <= 0 or mask.sum() < cfg["min_labels"]:
             return
         all_obs = self._shield_obs.reshape(-1, self._shield_obs.shape[-1])
-        obs = torch.as_tensor(all_obs[use], device=self.device)
-        label = torch.as_tensor(self._shield_label.reshape(-1, 3)[use], device=self.device)
-        weight = torch.as_tensor(np.where(mask, float(cfg["mask_weight"]), 1.0), dtype=torch.float32, device=self.device)
+        o, l, w = all_obs[use], self._shield_label.reshape(-1, 3)[use], np.where(mask, float(cfg["mask_weight"]), 1.0)
+        if self._synth_obs:
+            so, sl = np.concatenate(self._synth_obs), np.concatenate(self._synth_label)
+            self.logger.record("shield/off_support_labels", len(so))
+            o, l = np.concatenate([o, so]), np.concatenate([l, sl])
+            w = np.concatenate([w, np.full(len(so), float(cfg["off_support_weight"]))])
+            self._synth_obs, self._synth_label = [], []
+        obs = torch.as_tensor(o, device=self.device, dtype=torch.float32)
+        label = torch.as_tensor(l, device=self.device, dtype=torch.float32)
+        weight = torch.as_tensor(w, dtype=torch.float32, device=self.device)
         rng = np.random.default_rng(self.num_timesteps)
         probe = torch.as_tensor(all_obs[rng.choice(len(all_obs), min(int(cfg["probe"]), len(all_obs)), replace=False)],
                                 device=self.device)
@@ -101,6 +116,12 @@ class ShieldLabelCallback(BaseCallback):
         label, mask = core.shield_label(self.model.teacher_mean(obs))
         use = np.repeat(core.pre_filter_off, core.N) if self.model.shield_cfg["only_filter_off"] else np.ones(mask.size, dtype=bool)
         self.model.record_labels(self.model.rollout_buffer.pos, obs, label.reshape(-1, 3), mask.reshape(-1), use)
+        cfg = self.model.shield_cfg
+        if cfg["off_support"] and self.model.rollout_buffer.pos % int(cfg["off_support_every"]) == 0:
+            s_obs, state = core.near_collision_states(self.model._synth_rng)
+            flat = s_obs.reshape(-1, s_obs.shape[-1]).astype(np.float32)
+            s_label, s_mask = core.shield_label_at(self.model.teacher_mean(flat), *state)
+            self.model.record_synthetic(flat, s_label.reshape(-1, 3).astype(np.float32), s_mask.reshape(-1))
         return True
 
 

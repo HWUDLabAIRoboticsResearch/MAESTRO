@@ -169,6 +169,8 @@ class SwarmCore:
         self.steps = np.zeros(M, dtype=int)
         self.ep_limit = np.full(M, self.max_steps)
         self.tau = np.zeros(M)
+        self.tau_scale = np.ones((M, N))
+        self.accel_scale = np.ones((M, N))
         self.max_speed = np.ones((M, N))
         self.box_lo = np.zeros((M, N, 3))
         self.box_hi = np.zeros((M, N, 3))
@@ -192,6 +194,7 @@ class SwarmCore:
         self.ep_init: list[dict | None] = [None] * M
         self.progress = 0.0
         self._min_sep = np.full(M, np.inf)
+        self._unsettled = np.zeros(M)
 
     def set_curriculum(self, progress: float) -> dict:
         self.progress = float(progress)
@@ -233,6 +236,10 @@ class SwarmCore:
                 ms = np.ones(self.N)
                 lo, hi = np.tile(ARENA_LO, (self.N, 1)), np.tile(ARENA_HI, (self.N, 1))
             self.max_speed[m], self.box_lo[m], self.box_hi[m] = ms, lo, hi
+            if self.fleet is not None:
+                self.tau_scale[m], self.accel_scale[m] = self.fleet.tau_scale, self.fleet.accel_scale
+            else:
+                self.tau_scale[m], self.accel_scale[m] = 1.0, 1.0
             self.pos[m] = self._sample_starts(lo, hi)
             self.vel[m] = 0.0
             self.prev_action[m] = 0.0
@@ -252,7 +259,7 @@ class SwarmCore:
         tgt, _ = self.targets()
         self.prev_dist[worlds] = np.linalg.norm(tgt[worlds] - self.pos[worlds], axis=-1)
 
-    _SNAP = ("max_speed", "box_lo", "box_hi", "pos", "tau", "base", "amp", "omega", "phase",
+    _SNAP = ("max_speed", "box_lo", "box_hi", "pos", "tau", "tau_scale", "accel_scale", "base", "amp", "omega", "phase",
              "rot", "kind", "shape")
 
     def _snapshot(self, m: int) -> dict:
@@ -281,6 +288,7 @@ class SwarmCore:
         s.partial[m] = partial
         self.contact[m] = self.near[m] = False
         self._min_sep[m] = np.inf
+        self._unsettled[m] = 0.0
 
     def _sample_starts(self, lo, hi, tries: int = 4000) -> np.ndarray:
         spacing = self.cfg["start_min_spacing"]
@@ -359,6 +367,8 @@ class SwarmCore:
         s.intervention += intervention
         s.downwash += in_downwash
         self._min_sep = np.minimum(self._min_sep, min_nd.min(-1))
+        tol = np.array([self.cfg["success_tol"].get(k, 0.1) for k in self.kind])
+        self._unsettled = np.where(dist.max(-1) >= tol, self.steps * self.dt, self._unsettled)
         self.contact, self.near = contact, near
 
         done = self.steps >= self.ep_limit
@@ -372,7 +382,30 @@ class SwarmCore:
         return self.observe(), reward, done, terminal_obs, infos
 
     def shield_label(self, action: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        pos, vel, max_speed, lo, hi = self.pre_step
+        return self.shield_label_at(action, *self.pre_step)
+
+    def near_collision_states(self, rng: np.random.Generator, d_range=(0.15, 0.4)) -> tuple:
+        pos, vel = self.pos.copy(), self.vel.copy()
+        M, N = self.M, self.N
+        w = np.arange(M)
+        i = rng.integers(0, N, M)
+        d = np.linalg.norm(pos - pos[w, i][:, None], axis=-1)
+        d[w, i] = np.inf
+        j = np.argmin(d, axis=1)
+        u = rng.normal(size=(M, 3))
+        u[:, 2] *= 0.3
+        u /= np.maximum(np.linalg.norm(u, axis=-1, keepdims=True), 1e-9)
+        pos[w, i] = pos[w, j] + u * rng.uniform(*d_range, M)[:, None]
+        pos = np.clip(pos, self.box_lo, self.box_hi)
+        speed_i = self.max_speed[w, i] * rng.uniform(0.3, 1.0, M)
+        speed_j = self.max_speed[w, j] * rng.uniform(0.0, 1.0, M)
+        vel[w, i] = -u * speed_i[:, None]
+        vel[w, j] = u * speed_j[:, None]
+        tgt, tgt_vel = self.targets()
+        obs = build_observation(pos, vel, tgt, tgt_vel, self.max_speed, self.box_lo, self.box_hi, self.prev_action, self.k)
+        return obs, (pos, vel, self.max_speed.copy(), self.box_lo.copy(), self.box_hi.copy())
+
+    def shield_label_at(self, action, pos, vel, max_speed, lo, hi) -> tuple[np.ndarray, np.ndarray]:
         cf = self.cfg["collision_filter"]
         raw = np.asarray(action, dtype=np.float64).reshape(self.M, self.N, 3)
         v = scale_action(raw, max_speed)
@@ -391,10 +424,10 @@ class SwarmCore:
 
     def _integrate(self, v_safe: np.ndarray) -> np.ndarray:
         c, dt = self.cfg, self.dt
-        alpha = (1.0 - np.exp(-dt / self.tau))[:, None, None]
+        alpha = (1.0 - np.exp(-dt / (self.tau[:, None] * self.tau_scale)))[..., None]
         dv = alpha * (v_safe - self.vel)
         dv_norm = np.linalg.norm(dv, axis=-1, keepdims=True)
-        dv_max = c["accel_max"] * dt
+        dv_max = c["accel_max"] * dt * self.accel_scale[..., None]
         dv = np.where(dv_norm > dv_max, dv * dv_max / np.maximum(dv_norm, 1e-9), dv)
         self.vel = self.vel + dv + self.rng.normal(0, c["vel_noise"], self.vel.shape)
         in_downwash = self._apply_downwash()
@@ -450,6 +483,7 @@ class SwarmCore:
             "filter_intervention": float(s.intervention[m].mean() / steps),
             "downwash_exposure": float(s.downwash[m].mean() / steps),
             "min_separation": float(self._min_sep[m]),
+            "settle_time": float(self._unsettled[m]),
             "replayed": bool(self.replayed[m]),
             "filter_off": bool(self.filter_off[m]),
         }

@@ -37,3 +37,53 @@ left_half:
   region: [-1.05, 0.0, -1.20, 1.20]
   endurance_s: 300
   equipment: [inspection_sensor]
+
+heavy:
+  max_speed: 0.7
+  z_min: 0.30
+  z_max: 1.15
+  region: null
+  endurance_s: 200
+  equipment: [inspection_sensor, payload]
+  tau_scale: 2.5
+  accel_scale: 0.35
+
+sluggish:
+  max_speed: 1.0
+  z_min: 0.30
+  z_max: 1.15
+  region: null
+  endurance_s: 200
+  equipment: [inspection_sensor, payload]
+  tau_scale: 4.0
+  accel_scale: 0.2
+
+medium_payload:
+  max_speed: 0.85
+  z_min: 0.30
+  z_max: 1.15
+  region: null
+  endurance_s: 250
+  equipment: [inspection_sensor, payload]
+  tau_scale: 2.0
+  accel_scale: 0.45
+
+very_sluggish:
+  max_speed: 1.0
+  z_min: 0.30
+  z_max: 1.15
+  region: null
+  endurance_s: 150
+  equipment: [inspection_sensor, payload]
+  tau_scale: 6.0
+  accel_scale: 0.12
+
+slow_sluggish:
+  max_speed: 0.55
+  z_min: 0.30
+  z_max: 1.15
+  region: null
+  endurance_s: 200
+  equipment: [inspection_sensor, payload]
+  tau_scale: 3.0
+  accel_scale: 0.3

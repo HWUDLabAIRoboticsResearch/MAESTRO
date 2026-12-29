@@ -1,0 +1,4 @@
+adapter:
+  speed: 0.5
+  sep: 2.0
+  sep_radius: 0.454

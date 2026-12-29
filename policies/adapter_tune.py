@@ -15,7 +15,7 @@ import torch
 import yaml
 
 from envs.swarm_env import SwarmEnv, rollout
-from policies.adapter import ADAPTER_DEFAULTS, CommandAdapter, with_filter
+from policies.adapter import ADAPTER_DEFAULTS, CommandAdapter, per_drone, with_filter
 from policies.benchmark import CASES
 from policies.llm_tune import ask_llm, clamp, random_settings, write_status
 from policies.loader import load_policy_file
@@ -91,7 +91,8 @@ def defaults(spec: dict, env_cfg: dict) -> dict:
     out = {}
     for name, s in spec["space"].items():
         group, key = name.split(".", 1)
-        d = s.get("default", ADAPTER_DEFAULTS.get(key) if group == "adapter" else cf.get(key))
+        d = s.get("default", ADAPTER_DEFAULTS.get(key.split(".")[-1] if key.endswith(tuple(ADAPTER_DEFAULTS)) else key)
+                  if group == "adapter" else cf.get(key))
         if d is None:
             raise SystemExit(f"no default for {name}: give one in the config")
         out[name] = float(d)
@@ -116,15 +117,17 @@ def _init(model_path: str):
 
 def _job(args):
     env_cfg, fleet, task, variant, seeds, adapter = args
-    env = SwarmEnv(env_cfg, fleet=fleet_constraints(fleet), seed=0)
-    fn = CommandAdapter(_W["policy"], **adapter)
+    fc = fleet_constraints(fleet)
+    env = SwarmEnv(env_cfg, fleet=fc, seed=0)
+    fn = CommandAdapter(_W["policy"], **per_drone(adapter, fc))
     return fleet, variant or task, [rollout(env, fn, task, variant, seed=s)["metrics"] for s in seeds]
 
 
 def _episodes(args):
     env_cfg, fleet, task, variant, seeds, adapter, k, stride = args
-    env = SwarmEnv(env_cfg, fleet=fleet_constraints(fleet), seed=0)
-    fn = CommandAdapter(_W["policy"], **adapter)
+    fc = fleet_constraints(fleet)
+    env = SwarmEnv(env_cfg, fleet=fc, seed=0)
+    fn = CommandAdapter(_W["policy"], **per_drone(adapter, fc))
     out = []
     for seed in seeds:
         obs, info = env.reset(seed=seed, options={"task": task, "shape": variant})
@@ -179,11 +182,14 @@ def evaluate(pool, env_cfg: dict, settings: dict, ev: dict, enabled: bool = True
     else:
         res = pool.map(_episodes, [(cfg, f, t, v, sd, s["adapter"], *trace) for f, t, v, sd in groups])
         eps = [{"fleet": f, "task": v or t, **m} for (f, t, v, _), ms in zip(groups, res) for m in ms]
-    df = pd.DataFrame([{k: e[k] for k in ("fleet", "task", "safe_success", "collisions", "tail_err", "min_separation",
-                                          "filter_intervention")} for e in eps])
+    df = pd.DataFrame([{k: e.get(k, np.nan) for k in ("fleet", "task", "safe_success", "collisions", "tail_err", "min_separation",
+                                                     "filter_intervention", "settle_time")} for e in eps])
     g = df.groupby("task")
     per = lambda col, fn="mean": {t: round(float(getattr(g[col], fn)().loc[t]), 3) for t in TASKS}
-    out = {"score": round(float(df.safe_success.mean()), 4), "per_task": per("safe_success"),
+    settle = float(df[df.task != "figure8"].settle_time.mean())
+    success = float(df.safe_success.mean())
+    score = success - float(ev.get("time_weight", 0.0)) * settle / 20.0
+    out = {"score": round(score, 4), "success": round(success, 4), "settle_time": round(settle, 3), "per_task": per("safe_success"),
            "tail_err": per("tail_err"), "collisions": round(float(df.collisions.mean()), 3),
            "min_separation": round(float(df.min_separation.min()), 3),
            "filter_intervention": round(float(df.filter_intervention.mean()), 3)}

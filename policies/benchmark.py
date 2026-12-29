@@ -8,7 +8,7 @@ import pandas as pd
 import yaml
 
 from envs.swarm_env import SwarmEnv, rollout
-from policies.adapter import CommandAdapter, load_settings, with_filter
+from policies.adapter import CommandAdapter, load_settings, per_drone, with_filter
 from policies.baselines import greedy_tracking
 from policies.loader import load_policy
 from robots.capabilities import fleet_constraints
@@ -39,9 +39,7 @@ def main():
     filters = {"as-trained": [trained], "on": [True], "off": [False], "both": [False, True]}[args.filter]
 
     settings = load_settings(args.adapter) if args.adapter else {"adapter": {}, "filter": {}}
-    ctrls = {"greedy": greedy_tracking}
-    for r in args.runs:
-        ctrls[r.name] = CommandAdapter(load_policy(r, args.model), **settings["adapter"]) if args.adapter else load_policy(r, args.model)
+    policies = {r.name: load_policy(r, args.model) for r in args.runs}
 
     cases = [(t, v) for t, v in CASES if not args.tasks or (v or t) in args.tasks]
     if args.sim == "pybullet":
@@ -51,10 +49,14 @@ def main():
 
     rows = []
     for fleet in args.fleets:
+        fc = fleet_constraints(fleet)
+        ctrls = {"greedy": greedy_tracking}
+        for name, pol in policies.items():
+            ctrls[name] = CommandAdapter(pol, **per_drone(settings["adapter"], fc)) if args.adapter else pol
         for on in filters:
             cfg = with_filter(env_cfg, settings["filter"], enabled=on)
             kw = {"pybullet": {"physics": args.physics}} if args.sim == "pybullet" else {}
-            env = Env(cfg, fleet=fleet_constraints(fleet), seed=0, **kw)
+            env = Env(cfg, fleet=fc, seed=0, **kw)
             for task, variant in cases:
                 for name, fn in ctrls.items():
                     ms = [rollout(env, fn, task, variant, seed=args.seed + e)["metrics"]
@@ -68,6 +70,7 @@ def main():
                         "tail_err": np.mean([m["tail_err"] for m in ms]),
                         "filter_intervention": np.mean([m["filter_intervention"] for m in ms]),
                         "crashed": np.mean([m.get("crashed", 0) for m in ms]),
+                        "settle_time": np.mean([m.get("settle_time", np.nan) for m in ms]),
                     })
                     r = rows[-1]
                     print(f"{fleet:15s} {r['task']:10s} filter {'on ' if on else 'off'} {name[-28:]:28s} "

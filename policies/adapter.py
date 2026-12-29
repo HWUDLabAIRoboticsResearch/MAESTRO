@@ -8,6 +8,8 @@ import yaml
 from envs.arena import V_REF
 
 ADAPTER_DEFAULTS = {"lead": 0.0, "track": 0.0, "speed": 1.0, "sep": 0.0, "sep_radius": 0.4}
+ADAPTER_BOUNDS = {"lead": (0.0, 2.0), "track": (0.0, 2.0), "speed": (0.2, 1.5), "sep": (0.0, 6.0), "sep_radius": (0.2, 1.0)}
+CAPABILITY_TERMS = ("base", "b_speed", "b_lag")
 FILTER_KEYS = ("gamma", "lookahead", "d_safe", "deadlock_bias")
 REL_TARGET, TARGET_VEL, MAX_SPEED, NEIGHBOURS = slice(6, 9), slice(9, 12), 12, slice(22, None)
 
@@ -19,21 +21,60 @@ class CommandAdapter:
         if unknown:
             raise ValueError(f"unknown adapter settings: {sorted(unknown)}")
         self.policy_fn = policy_fn
-        self.p = {k: float(v) for k, v in {**ADAPTER_DEFAULTS, **params}.items()}
+        self.p = {k: np.asarray(v, dtype=np.float64) for k, v in {**ADAPTER_DEFAULTS, **params}.items()}
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
         obs = np.asarray(obs, dtype=np.float64)
-        p = self.p
+        p = {k: v[:, None] if v.ndim == 1 else v for k, v in self.p.items()}
         ms = np.maximum(obs[:, MAX_SPEED] * V_REF, 1e-6)[:, None]
         a = p["speed"] * np.asarray(self.policy_fn(obs), dtype=np.float64)
         a = a + p["lead"] * obs[:, TARGET_VEL] * V_REF / ms + p["track"] * obs[:, REL_TARGET] / ms
-        if p["sep"] > 0:
+        if np.any(p["sep"] > 0):
             nb = obs[:, NEIGHBOURS].reshape(len(obs), -1, 7)
             rel, valid = nb[..., :3], nb[..., 6] > 0
             d = np.linalg.norm(rel, axis=-1)
             w = np.where(valid & (d < p["sep_radius"]), (p["sep_radius"] - d) / p["sep_radius"], 0.0)
             a = a - p["sep"] * np.sum(w[..., None] * rel / np.maximum(d, 1e-6)[..., None], axis=1)
         return a.astype(np.float32)
+
+
+def capability_features(fleet) -> dict:
+    return {"b_speed": np.asarray(fleet.max_speed, dtype=np.float64) - 1.0,
+            "b_lag": np.log(np.asarray(fleet.tau_scale) / np.asarray(fleet.accel_scale)) / np.log(20.0)}
+
+
+def nearest_types(fleet, types: list[str]) -> list[str]:
+    from robots.capabilities import load_profiles
+    profiles = load_profiles()
+    if fleet.profiles is not None and all(p in types for p in fleet.profiles):
+        return list(fleet.profiles)
+    f = capability_features(fleet)
+    here = np.stack([f["b_speed"], f["b_lag"]], -1)
+    ref = np.array([[profiles[t].max_speed - 1.0, np.log(profiles[t].tau_scale / profiles[t].accel_scale) / np.log(20.0)]
+                    for t in types])
+    return [types[i] for i in np.argmin(np.linalg.norm(here[:, None] - ref[None], axis=-1), axis=1)]
+
+
+def per_drone(adapter: dict, fleet) -> dict:
+    if not any("." in k for k in adapter):
+        return dict(adapter)
+    n = len(fleet.ids)
+    out = {k: np.full(n, v) for k, v in ADAPTER_DEFAULTS.items()}
+    split = [k.split(".", 1) for k in adapter]
+    if all(b in CAPABILITY_TERMS for _, b in split):
+        f = capability_features(fleet)
+        for key in {a for a, _ in split}:
+            v = np.full(n, float(adapter.get(f"{key}.base", ADAPTER_DEFAULTS[key])))
+            for term in CAPABILITY_TERMS[1:]:
+                v = v + float(adapter.get(f"{key}.{term}", 0.0)) * f[term]
+            out[key] = np.clip(v, *ADAPTER_BOUNDS[key])
+        return out
+    types = sorted({a for a, _ in split})
+    for i, t in enumerate(nearest_types(fleet, types)):
+        for a, b in split:
+            if a == t:
+                out[b][i] = float(adapter[f"{a}.{b}"])
+    return out
 
 
 def load_settings(path: Path) -> dict:
