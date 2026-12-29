@@ -1,0 +1,83 @@
+name: ppo_crazyflie
+algo: ppo
+sim: pybullet
+init_from: experiments/runs/2026-12-24_*_ppo_swarm_safe_s{seed}/model_final.zip
+seeds:
+- 0
+- 1
+- 2
+total_timesteps: 10000000
+n_worlds: 28
+pybullet:
+  physics: pyb_drag
+  pyb_freq: 500
+  ctrl_freq: 100
+  crash_tilt_deg: 80.0
+  cmd_delay_steps:
+  - 0
+  - 2
+env:
+  n_drones: 10
+  dt: 0.1
+  episode_seconds: 20.0
+  k_neighbours: 4
+  constraint_randomization: true
+  p_heterogeneous: 0.6
+  tasks:
+    formation: 0.3
+    figure8: 0.3
+    swap: 0.4
+  collision_filter:
+    enabled: true
+    d_safe: 0.25
+    z_scale: 2.0
+    gamma: 3.0
+    lookahead: 0.25
+    deadlock_bias: 0.1
+    iters: 8
+  downwash:
+    enabled: true
+  replay:
+    prob: 0.2
+    size: 256
+  reward:
+    collision: 2.0
+    proximity: 0.5
+    intervention: 0.5
+  curriculum: {}
+  swap_active: 10
+ppo:
+  learning_rate: 0.0001
+  lr_schedule: linear
+  n_steps: 128
+  batch_size: 8960
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  target_kl: 0.03
+  device: cpu
+  policy_kwargs:
+    net_arch:
+      pi:
+      - 256
+      - 256
+      vf:
+      - 256
+      - 256
+    activation_fn: tanh
+    log_std_init: -0.5
+eval:
+  every_rollouts: 10
+  episodes: 2
+  fleets:
+  - homogeneous_10
+  - mixed_10
+  tasks:
+  - formation
+  - figure8
+  - swap
+checkpoint_every_rollouts: 50

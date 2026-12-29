@@ -1,7 +1,7 @@
 # MAESTRO
 Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Give a heterogeneous drone fleet a task in plain language, and MAESTRO picks a learned policy, tunes it to each robot's capabilities, and flies it.
 
-## Where we stand (28 December 2026)
+## Where we stand (29 December 2026)
 
 **Success with no collisions on unseen episodes**, in the point-mass simulator. Each seed flies 240 episodes: 2 fleets of 10 drones, 6 tasks, 20 episodes each. Every controller flies the same episodes. Drones closer than 0.15 m count as a collision.
 
@@ -18,6 +18,7 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 | Greedy + LLM filter settings | 95.8% | n/a | 4.2 cm | 0.18 m | 26.2% | 6.44 |
 | Shield distillation without imitation (`ppo_shield_nodistill`) | 94.6% | 96.2 / 94.6 / 92.9 | 3.0 cm | 0.19 m | 37.5% | 3.56 |
 | PPO, trained with the filter (`ppo_swarm_safe`), first 3 seeds | 94.4% | 93.8 / 95.0 / 94.6 | 2.9 cm | 0.18 m | 43.9% | 2.99 |
+| PPO fine-tuned on Crazyflie physics (`ppo_crazyflie`), final model ⁵ | 94.3% | 96.2 / 93.3 / 93.3 | 3.4 cm | 0.19 m | 39.0% | 3.51 |
 | PPO, trained with the filter, second 3 seeds, final model ⁴ | 94.2% | 96.2 / 92.9 / 93.3 | 3.1 cm | 0.18 m | 38.7% | 3.41 |
 | PPO, trained with the filter, second 3 seeds, best model ⁴ | 93.9% | 96.2 / 92.9 / 92.5 | 3.2 cm | 0.19 m | 38.3% | 3.47 |
 | Filter faded out during training (`ppo_safe_fade`), 1 seed | 93.3% | 93.3 | 2.8 cm | 0.19 m | 36.7% | 3.83 |
@@ -41,6 +42,8 @@ Multi-Agent Execution via Skill-aware Task and Robot Orchestration (MAESTRO): Gi
 ³ Filter settings do nothing with the filter off, so these match plain PPO.
 
 ⁴ Three more seeds trained with the same `ppo_swarm_safe` config. The adapters and the shield distillation runs start from these.
+
+⁵ Each of the second 3 PPO seeds fine-tuned for 10 million steps on Crazyflie 2.x rigid-body physics (see [Fine-tune PPO on Crazyflie physics](#fine-tune-ppo-on-crazyflie-physics)). On the point-mass simulator it matches the model it started from; on Crazyflie physics it stays safe at much higher speeds.
 
 **By task** (filter on, mean of seeds):
 
@@ -227,6 +230,18 @@ Each round, the LLM sees every earlier trial's per-task success, tracking error,
 .\.venv\Scripts\python.exe -m controllers.r2po.adapter_search --config experiments/configs/r2po_adapter_off.yaml --policy experiments/runs/<ppo run>/model_final.zip
 ```
 
+## Fine-tune PPO on Crazyflie physics
+
+`experiments/configs/ppo_crazyflie.yaml` starts from each seed's point-mass PPO model and trains 10 million more steps on Crazyflie 2.x rigid-body physics (gym-pybullet-drones, PID velocity tracking, drag), at a lower learning rate. 28 PyBullet worlds run in parallel worker processes (`envs/pybullet_vec_env.py`). All drones swap from the start, every speed up to 1 m/s is sampled, and each episode draws a random command delay of 0 to 0.2 s.
+
+```bash
+.venv/bin/python -m policies.train_ppo --config experiments/configs/ppo_crazyflie.yaml --seed 0
+.venv/bin/python -m policies.export_policy experiments/runs/<run> --model model_final
+.venv/bin/python -m deploy.readiness --policy policies/checkpoints/<run> --plants crazyflie --speed-limits 0.3,0.5,0.8,none --out experiments/readiness/sweep_<run>.jsonl
+```
+
+Each seed takes about 50 minutes. `deploy/models/crazyflie/` holds the exported seed 2 model, the default policy of the ROS 2 node.
+
 ## Dashboard
 
 ```powershell
@@ -262,13 +277,104 @@ The dashboard sidebar has the same viewer under **Watch in 3D (PyBullet)**. Trai
 .\.venv\Scripts\python.exe -m policies.export_policy experiments/runs/<run> --model best_model
 ```
 
-This writes `policies/checkpoints/<run>/actor.pt` (a TorchScript actor checked against SB3), along with the config and an observation/action spec.
+This writes `policies/checkpoints/<run>/actor.pt` (a TorchScript actor checked against SB3) and `actor.npz` (the same actor as NumPy weights, so the drone computer needs no PyTorch), along with the config and an observation/action spec.
+
+## Fly a policy from a plain-language instruction
+
+`deploy/` turns an instruction into a MAESTRO task and flies the exported policy on it. It needs only NumPy, SciPy and PyYAML, so it runs on the ROS machine's system Python.
+
+- `deploy/nl_task.py` asks an LLM (`ollama/<model>` locally, or `gemini/<model>`) for one task: `hover`, `formation` (a named shape or one point per drone; the system picks which drone goes where), `goto` (a point for each named drone, for swaps) or `figure8`. Every answer is checked against each drone's own speed, height band and region, a 0.35 m spacing between targets, no stacking (0.25 m horizontally), and the figure-8 sizes and speeds the policy was trained on. A rejected answer goes back to the LLM with the reason, up to 3 times.
+- `deploy/runner.py` builds each drone's observation with the same `build_observation` the simulator uses, runs the policy, then applies the adapter, the speed and box limits and the collision filter in the simulator's order. On a 10-drone mixed fleet it gives exactly the simulator's observations and actions.
+- `deploy/sim_check.py` flies the runner against a point-mass plant with noisy poses, velocity estimated from pose differences and a step of command delay.
+
+```powershell
+.\.venv\Scripts\python.exe -m deploy.nl_task "form a triangle at 1 metre height" --drones 3
+.\.venv\Scripts\python.exe -m deploy.sim_check --instruction "fly a slow figure 8 in the middle of the room" --drones 3 --speed-limit 0.3
+.\.venv\Scripts\python.exe -m deploy.sim_check --fleet mixed_10 --start takeoff --instruction "spread out in a grid at 45 cm"
+```
+
+`deploy/sim_check.py --plant crazyflie` flies the same runner on Crazyflie 2.x rigid-body dynamics (gym-pybullet-drones with its PID controller tracking the velocity commands), with `--delay-steps`, `--pose-noise` and `--wind`. `deploy/readiness.py` sweeps fleet sizes, tasks, speed caps and conditions on either plant and writes one JSON line per flight.
+
+**Flight readiness on Crazyflie physics** (750 flights: 3, 4 and 6 drones taking off to 0.5 m; hover, five formations, all drones swapping ends, figure 8s at 0.2 and 0.35 m/s; nominal, harsh and windy conditions; 2 seeds):
+
+| Speed cap | 3 drones | 4 drones | 6 drones | Closest approach, worst flight | Failures |
+| --- | --- | --- | --- | --- | --- |
+| 0.3 m/s | 100% | 100% | 100% | 0.19 m | none |
+| 0.4 m/s | 93% | 100% | 94% | 0.12 m | swaps under delay and noise collide |
+| 0.5 m/s | 98% | 98% | 94% | 0.10 m | swaps under delay and noise collide |
+| 0.6 m/s | 85% | 81% | 83% | 0.08 m | swaps, grids, figure 8s |
+| 0.8 m/s | 15% | 23% | 35% | 0.04 m | most tasks |
+
+The point-mass simulator is fine at full speed (1 m/s), so the drop comes from Crazyflie dynamics the policy was not trained on. Chart: [`experiments/figures/readiness/speed_cap.png`](experiments/figures/readiness/speed_cap.png).
+
+**After fine-tuning on Crazyflie physics** (the same sweep with 900 flights per policy, adding an uncapped run; 3 seeds of each):
+
+| Speed cap | PPO | PPO fine-tuned on Crazyflie | Swaps only: PPO | Swaps only: fine-tuned | Drones crashed: PPO / fine-tuned |
+| --- | --- | --- | --- | --- | --- |
+| 0.3 m/s | 99.8% | 99.1% | 98% | 93% | 0 / 0 |
+| 0.4 m/s | 97.3% | 98.4% | 78% | 87% | 0 / 0 |
+| 0.5 m/s | 97.6% | 98.0% | 80% | 83% | 0 / 0 |
+| 0.6 m/s | 92.2% | **98.9%** | 69% | 91% | 0 / 0 |
+| 0.8 m/s | 31.3% | **97.8%** | 0% | 83% | 27 / 1 |
+| none (1 m/s) | 10.7% | **75.8%** | 0% | 46% | 228 / 6 |
+
+- Every fine-tuned seed scores 97 to 99% at 0.8 m/s, against 24 to 36% before. Figure-8 tracking error at 0.8 m/s falls from 12 cm to 4 cm.
+- Swaps of all drones under harsh or windy conditions are the only failures up to 0.6 m/s, for both. At 0.3 m/s the fine-tuned models are slightly worse at them (4 unsafe flights of 60, against 1).
+- On the point-mass test episodes the fine-tuned models match the models they started from (94.3% against 94.2% with the filter on).
+
+First flights should keep `--speed-limit 0.3`, the default; the fine-tuned policy makes 0.5 to 0.6 m/s the next step. Chart: [`experiments/figures/readiness/finetune_speed_cap.png`](experiments/figures/readiness/finetune_speed_cap.png).
+
+## Fly on Crazyflies with ROS 2
+
+`ros2_ws/` is a ROS 2 Jazzy workspace with the `crazyflie_maestro` package, so MAESTRO flies the fleet on its own, with crazyswarm2's `crazyflie_server`. The same package is in the Crazyflie ROS 2 repository, where it also reads that repository's `/fleet_status` and takes over drones already in the air.
+
+- `maestro_control` connects to the server, checks each drone's Lighthouse deck and battery, takes off the drones one by one, then asks for instructions. Each one becomes a MAESTRO task through `deploy/nl_task.py`, and `deploy/runner.py` streams the policy's velocity commands on `/<drone>/cmd_velocity_world` at 10 Hz. Type `land`, or press Ctrl+C, to land every drone.
+- It holds every drone and stops the round if a pose stops arriving for 0.5 s, jumps more than 0.25 m in one step, or two drones come closer than `--min-separation` (0.15 m).
+- `sim_fleet` stands in for `crazyflie_server` with simulated drones (the same services and topics, and the firmware's arming and streaming rules), so the whole path runs without hardware. `--fault drop-pose:<drone>:<s>` or `jump-pose:<drone>:<s>` tests the safety stops.
+
+| Option | Default | |
+| --- | --- | --- |
+| `--policy` | `deploy/models/crazyflie` | exported policy folder |
+| `--speed-limit` | 0.3 | m/s cap on every drone |
+| `--filter` | on | MAESTRO collision filter |
+| `--adapter` | none | `best_settings.yaml` from an adapter search |
+| `--llm` | `ollama/gpt-oss:20b` | or `gemini/<model>`, with `GEMINI_API_KEY` set |
+| `--fleet-profiles` | `config/maestro_fleet.yaml` | MAESTRO robot profile for each drone |
+| `--dry-run` | off | never arm, take off or send setpoints |
+| `--log-file` | none | every control step as JSON lines |
+
+Install ROS 2 Jazzy, crazyswarm2 and the Crazyradio permissions once, then build:
+
+```bash
+sudo bash ros2_ws/install_ros_jazzy.sh
+cd ros2_ws && source /opt/ros/jazzy/setup.bash && colcon build --symlink-install
+source install/setup.bash
+```
+
+Test without drones, in two terminals:
+
+```bash
+ros2 run crazyflie_maestro sim_fleet --names cfE9,cfEA,cfEB
+ros2 run crazyflie_maestro maestro_control
+```
+
+Fly the fleet: enable the drones in `ros2_ws/src/crazyflie_maestro/config/crazyflies.yaml`, then
+
+```bash
+ros2 launch crazyflie launch.py crazyflies_yaml_file:=$PWD/install/crazyflie_maestro/share/crazyflie_maestro/config/crazyflies.yaml backend:=cpp
+ros2 run crazyflie_maestro maestro_control --dry-run
+ros2 run crazyflie_maestro maestro_control
+```
+
+Start with `--dry-run` and propellers off: moving a drone by hand should change the printed commands the right way. Then fly one drone at 0.3 m/s. The node finds the MAESTRO repository from its own location; from another workspace, set `MAESTRO_ROOT`.
+
+In simulated runs of 3 drones (triangle, swap, slow figure 8, land) the closest pair stayed at 0.27 m, with no collisions, and a stop mid figure 8 landed every drone.
 
 ## Design notes for deployment on 10 Crazyflies
 
 - **One shared, decentralised policy.** Every drone runs the same actor on a local observation: its own pose and velocity, its target, its own constraints, and its 4 nearest neighbours. The same checkpoint works for any fleet size, and also for a drone dropping out.
 - **High-level actions.** The policy outputs a velocity setpoint at 10 Hz. The Crazyflie onboard controller handles attitude and motors, and the sim models it as a first-order velocity lag with randomised time constant (to be fitted to flight logs).
-- **One safety layer for sim and hardware.** `controllers/velocity_controller.py` scales actions by each drone's speed cap and clips them so the drone stays inside its allowed box (Lighthouse arena, height band, region). It then runs the pairwise collision filter described below. The hardware adapter will use the same `VelocityController`, with the `collision_filter` settings that `export_policy` writes into `spec.json`.
+- **One safety layer for sim and hardware.** `controllers/velocity_controller.py` scales actions by each drone's speed cap and clips them so the drone stays inside its allowed box (Lighthouse arena, height band, region). It then runs the pairwise collision filter described below. `deploy/runner.py` applies the same filters on hardware, with the `collision_filter` settings that `export_policy` writes into `spec.json`.
 - **Constraints come from YAML.** Profiles live in `robots/profiles.yaml`, and mock fleets with radio URIs in `robots/fleets/`. Training randomises constraints, so one policy serves every mock fleet.
 
 ## Collision avoidance
@@ -312,6 +418,8 @@ Things these sources use that MAESTRO does not have yet:
 envs/          point-mass swarm simulator (batched), SB3 adapter, single-world env, PyBullet backend and 3D viewer
 tasks/         task targets: formations (circle, line, grid, triangle, scatter), figure 8, swaps
 robots/        capability profiles, mock fleets, constraint sampling
+deploy/        plain language -> task, policy runner shared with the ROS 2 node, flight checks on point-mass and Crazyflie physics, deployable policy
+ros2_ws/       ROS 2 workspace: crazyflie_maestro node, simulated fleet, fleet configs and ROS install script
 policies/      PPO training (plain, residual on R2PO, shield distillation), run-time adapter and its LLM search, LLM reward search, callbacks, benchmark, policy loading and export
 controllers/   action -> velocity setpoint, box and collision filters (shared with hardware); r2po/ R2PO trainer, linear policy and adapter search
 dashboard/     Streamlit training dashboard
