@@ -10,6 +10,7 @@ import torch
 import yaml
 from stable_baselines3 import PPO
 
+from deploy.policy import numpy_actor
 from policies.loader import find_policy_file, load_policy_file
 
 
@@ -32,6 +33,20 @@ class LinearActor(torch.nn.Module):
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
         return torch.clamp(obs.index_select(-1, self.index) @ self.weight + self.bias, -1.0, 1.0)
+
+
+def numpy_weights(actor) -> dict:
+    if isinstance(actor, LinearActor):
+        return {"kind": np.array("linear"), "index": actor.index.numpy(), "weight": actor.weight.numpy(), "bias": actor.bias.numpy()}
+    layers = [m for m in actor.extractor.policy_net if isinstance(m, torch.nn.Linear)] + [actor.action_net]
+    acts = {type(m).__name__.lower() for m in actor.extractor.policy_net if not isinstance(m, torch.nn.Linear)}
+    if not acts <= {"tanh", "relu"} or len(acts) > 1:
+        raise SystemExit(f"unsupported activation {acts}")
+    out = {"kind": np.array("mlp"), "activation": np.array(acts.pop() if acts else "tanh"), "n_layers": np.array(len(layers))}
+    for i, m in enumerate(layers):
+        out[f"w{i}"] = m.weight.detach().numpy().T.astype(np.float32)
+        out[f"b{i}"] = m.bias.detach().numpy().astype(np.float32)
+    return out
 
 
 def load_actor(run: Path, name: str):
@@ -66,16 +81,21 @@ def main():
     out_dir = args.to or Path("policies/checkpoints") / args.run.name
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.jit.trace(actor, torch.zeros(1, obs_dim)).save(out_dir / "actor.pt")
+    weights = numpy_weights(actor)
+    np_err = float(np.abs(numpy_actor(weights)(x) - out).max())
+    assert np_err < 1e-4, f"numpy actor disagrees with the exported actor by {np_err}"
+    np.savez(out_dir / "actor.npz", **weights)
     shutil.copy(src, out_dir / f"source_model{src.suffix}")
     (out_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
     (out_dir / "spec.json").write_text(json.dumps({
         "source_run": str(args.run), "model": args.model, "algo": cfg.get("algo", "ppo"), "obs_dim": obs_dim, "action_dim": 3,
         "action": "normalised velocity in the unit ball, scaled by each drone's max_speed",
         "control_rate_hz": 1.0 / cfg["env"]["dt"], "k_neighbours": cfg["env"]["k_neighbours"],
+        "numpy_actor": "actor.npz, loaded by deploy.policy.ExportedPolicy",
         "observation_builder": "envs/swarm_core.py SwarmCore.observe",
         "collision_filter": cfg["env"].get("collision_filter", {"enabled": False}),
     }, indent=2))
-    print(f"exported to {out_dir} (max |actor - trained policy| = {err:.2e})")
+    print(f"exported to {out_dir} (max |actor - trained policy| = {err:.2e}, numpy actor {np_err:.2e})")
 
 
 if __name__ == "__main__":
