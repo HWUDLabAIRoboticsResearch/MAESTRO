@@ -1,0 +1,9 @@
+trial: 112
+score: 0.9397115290669271
+success: 0.967391304347826
+adapter: {}
+filter:
+  gamma: 1.52746
+  lookahead: 0.6963
+  d_safe: 0.24529
+  deadlock_bias: 0.27357

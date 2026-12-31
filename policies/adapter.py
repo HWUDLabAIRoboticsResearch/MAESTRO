@@ -7,8 +7,8 @@ import yaml
 
 from envs.arena import V_REF
 
-ADAPTER_DEFAULTS = {"lead": 0.0, "track": 0.0, "speed": 1.0, "sep": 0.0, "sep_radius": 0.4}
-ADAPTER_BOUNDS = {"lead": (0.0, 2.0), "track": (0.0, 2.0), "speed": (0.2, 1.5), "sep": (0.0, 6.0), "sep_radius": (0.2, 1.0)}
+ADAPTER_DEFAULTS = {"lead": 0.0, "track": 0.0, "speed": 1.0, "sep": 0.0, "sep_radius": 0.4, "gate": 0.0}
+ADAPTER_BOUNDS = {"lead": (0.0, 2.0), "track": (0.0, 2.0), "speed": (0.2, 1.5), "sep": (0.0, 6.0), "sep_radius": (0.2, 1.0), "gate": (0.0, 1.0)}
 CAPABILITY_TERMS = ("base", "b_speed", "b_lag")
 FILTER_KEYS = ("gamma", "lookahead", "d_safe", "deadlock_bias")
 REL_TARGET, TARGET_VEL, MAX_SPEED, NEIGHBOURS = slice(6, 9), slice(9, 12), 12, slice(22, None)
@@ -31,9 +31,11 @@ class CommandAdapter:
         a = a + p["lead"] * obs[:, TARGET_VEL] * V_REF / ms + p["track"] * obs[:, REL_TARGET] / ms
         if np.any(p["sep"] > 0):
             nb = obs[:, NEIGHBOURS].reshape(len(obs), -1, 7)
-            rel, valid = nb[..., :3], nb[..., 6] > 0
+            rel, rel_v, valid = nb[..., :3], nb[..., 3:6], nb[..., 6] > 0
             d = np.linalg.norm(rel, axis=-1)
             w = np.where(valid & (d < p["sep_radius"]), (p["sep_radius"] - d) / p["sep_radius"], 0.0)
+            closing = np.clip(-np.sum(rel * rel_v, -1) / np.maximum(d, 1e-6) * V_REF / ms, 0.0, 1.0)
+            w = w * ((1.0 - p["gate"]) + p["gate"] * closing)
             a = a - p["sep"] * np.sum(w[..., None] * rel / np.maximum(d, 1e-6)[..., None], axis=1)
         return a.astype(np.float32)
 

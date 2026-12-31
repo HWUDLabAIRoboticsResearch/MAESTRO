@@ -42,6 +42,8 @@ def skill_paths(name: str) -> tuple[str, str | None]:
 def task_set(n: int, rng: np.random.Generator) -> dict:
     from deploy.nl_task import shape_points
     from deploy.readiness import SHAPES, takeoff_line
+    if n > 6:
+        return large_task_set(n, rng)
     out = {"hover": {"kind": "hover"}}
     for name, size in SHAPES.items():
         if name == "triangle" and n != 3:
@@ -64,6 +66,73 @@ def task_set(n: int, rng: np.random.Generator) -> dict:
         cx, cy = rng.uniform(-0.1, 0.1, 2)
         out[f"figure8_{speed}"] = {"kind": "figure8", "figure8": {"center": [float(cx), float(cy)], "z": 0.75, "width": 1.0,
                                                                   "length": 1.6, "rotation": 0.0, "speed": speed}}
+    return out
+
+
+def _shape_2d(name: str, n: int, sp: float, rng: np.random.Generator) -> np.ndarray | None:
+    if name in ("grid", "hex"):
+        cols = int(np.ceil(np.sqrt(n)))
+        rows = int(np.ceil(n / cols))
+        idx = np.arange(n)
+        x = idx % cols - (cols - 1) / 2 + (0.5 * ((idx // cols) % 2) if name == "hex" else 0.0)
+        y = (idx // cols - (rows - 1) / 2) * (np.sqrt(3) / 2 if name == "hex" else 1.0)
+        return sp * np.column_stack([x, y])
+    if name == "rings":
+        pts, r = [np.zeros(2)], sp
+        while len(pts) < n:
+            k = min(int(2 * np.pi * r / sp), n - len(pts))
+            a = 2 * np.pi * np.arange(k) / k + rng.uniform(0, 2 * np.pi)
+            pts += list(r * np.column_stack([np.cos(a), np.sin(a)]))
+            r += sp
+        return np.array(pts[:n])
+    if name == "jitter":
+        return _shape_2d("grid", n, sp, rng) + rng.uniform(-0.05, 0.05, (n, 2))
+    if name == "scatter":
+        pts = []
+        for _ in range(4000):
+            q = rng.uniform([-0.93, -1.08], [0.93, 1.08])
+            if all(np.linalg.norm(q - p) >= sp for p in pts):
+                pts.append(q)
+                if len(pts) == n:
+                    return np.array(pts)
+        return None
+    raise ValueError(name)
+
+
+def large_task_set(n: int, rng: np.random.Generator) -> dict:
+    from deploy.readiness import takeoff_line
+    from deploy.task import _check_points
+    from tasks.targets import assign_slots
+    from envs.arena import ARENA_HI, ARENA_LO
+    lo, hi = np.tile(ARENA_LO, (n, 1)), np.tile(ARENA_HI, (n, 1))
+    names = [f"cf{i}" for i in range(n)]
+    start = takeoff_line(n)
+    out = {"hover": {"kind": "hover"}}
+    for shape in ("grid", "hex", "rings", "jitter", "scatter"):
+        for _ in range(200):
+            xy = _shape_2d(shape, n, float(rng.uniform(0.4, 0.5)), rng)
+            if xy is None:
+                continue
+            a = rng.uniform(0, 2 * np.pi)
+            xy = xy @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+            xy = xy - xy.mean(0) + rng.uniform(-0.15, 0.15, 2)
+            pts = np.column_stack([xy, np.full(n, rng.uniform(0.6, 0.9))])
+            pts = assign_slots(start, pts, lo, hi)
+            if not _check_points(pts, lo, hi, names):
+                out[f"formation_{shape}"] = {"kind": "formation", "points": pts.tolist()}
+                break
+    perms = [list(range(n - 1, -1, -1))]
+    for _ in range(200):
+        if len(perms) == 4:
+            break
+        q = [int(x) for x in rng.permutation(n)]
+        if all(q[i] != i for i in range(n)) and q not in perms:
+            perms.append(q)
+    for j, q in enumerate(perms):
+        out[f"swap_{j}"] = {"kind": "goto", "goals": {f"cf{i}": start[q[i]].tolist() for i in range(n)}}
+    for speed in (0.2, 0.3, 0.4):
+        out[f"figure8_{speed}"] = {"kind": "figure8", "figure8": {"center": [0.0, 0.0], "z": 0.75, "width": 1.6,
+                                                                  "length": 2.0, "rotation": 0.0, "speed": speed}}
     return out
 
 

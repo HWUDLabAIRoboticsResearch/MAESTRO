@@ -1,0 +1,11 @@
+trial: 77
+score: 0.8115606407322654
+success: 0.8260869565217391
+adapter:
+  speed: 0.45301
+  lead: 0.26975
+  track: 0.5539
+  sep: 6.0
+  sep_radius: 0.2
+  gate: 1.0
+filter: {}

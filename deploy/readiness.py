@@ -21,6 +21,13 @@ FIG8_TOL = 0.15
 
 
 def takeoff_line(n: int, z: float = 0.5) -> np.ndarray:
+    if n > 6:
+        cols = int(np.ceil(n / int(np.ceil(n / 5))))
+        rows = int(np.ceil(n / cols))
+        idx = np.arange(n)
+        x = (idx % cols - (cols - 1) / 2) * 0.4
+        y = -0.9 + (idx // cols) * 0.4
+        return np.column_stack([x, y, np.full(n, z)])
     half = 0.9 if n > 5 else 0.8
     return np.column_stack([np.linspace(-half, half, n), np.full(n, -0.9), np.full(n, z)])
 
