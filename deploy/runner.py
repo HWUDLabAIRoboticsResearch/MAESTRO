@@ -9,6 +9,7 @@ import yaml
 from controllers.velocity_controller import COLLISION_FILTER_DEFAULTS, collision_filter, safety_filter, scale_action
 from deploy.policy import load_policy
 from deploy.task import Targets, resolve
+from envs.arena import ARENA_CENTER, ARENA_HALF, ARENA_HI, ARENA_LO
 from envs.swarm_core import build_observation
 from policies.adapter import CommandAdapter, FILTER_KEYS, load_settings
 from robots.capabilities import load_profiles
@@ -52,8 +53,9 @@ class Fleet:
 class SwarmRunner:
 
     def __init__(self, policy_dir: str | Path, fleet: Fleet, adapter: str | Path | dict | None = None,
-                 filter_enabled: bool | None = None):
+                 filter_enabled: bool | None = None, window: bool = False):
         self.policy = load_policy(policy_dir)
+        self.window = window
         self.fleet = fleet
         self.dt = self.policy.dt
         self.k = self.policy.k
@@ -90,6 +92,18 @@ class SwarmRunner:
     def max_speed(self) -> np.ndarray:
         return self.fleet.max_speed * self.speed_scale
 
+    def windowed(self, obs: np.ndarray, pos: np.ndarray) -> np.ndarray:
+        f = self.fleet
+        off = np.zeros_like(pos)
+        lo = np.minimum(f.box_lo[:, :2] - ARENA_LO[:2], 0.0)
+        hi = np.maximum(f.box_hi[:, :2] - ARENA_HI[:2], 0.0)
+        off[:, :2] = np.clip(pos[:, :2] - ARENA_CENTER[:2], lo, hi)
+        obs = obs.copy()
+        obs[:, 0:3] = (pos - off - ARENA_CENTER) / ARENA_HALF
+        obs[:, 13:16] = (np.clip(f.box_lo - off, ARENA_LO, ARENA_HI) - ARENA_CENTER) / ARENA_HALF
+        obs[:, 16:19] = (np.clip(f.box_hi - off, ARENA_LO, ARENA_HI) - ARENA_CENTER) / ARENA_HALF
+        return obs
+
     def step(self, pos: np.ndarray, vel: np.ndarray, t: float) -> tuple[np.ndarray, dict]:
         if self.targets is None:
             raise RuntimeError("set a task first")
@@ -100,6 +114,8 @@ class SwarmRunner:
         tgt, tgt_vel = self.targets.at(t - self.t0, f.box_lo, f.box_hi)
         obs = build_observation(pos[None], vel[None], tgt[None], tgt_vel[None], ms[None],
                                 f.box_lo[None], f.box_hi[None], self.prev_action[None], self.k)[0]
+        if self.window:
+            obs = self.windowed(obs, pos)
         action = np.clip(np.asarray(self.act(obs), dtype=np.float64).reshape(self.n, 3), -1.0, 1.0)
         self.prev_action = action
         v_cmd = scale_action(action, ms)

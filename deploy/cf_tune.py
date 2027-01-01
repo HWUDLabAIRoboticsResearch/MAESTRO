@@ -22,7 +22,8 @@ START = {"adapter.speed": 1.0, "adapter.lead": 0.0, "adapter.track": 0.0, "adapt
          "adapter.gate": 0.0, "filter.gamma": 3.0, "filter.lookahead": 0.25, "filter.d_safe": 0.25, "filter.deadlock_bias": 0.1}
 
 
-def jobs_for(settings: dict, policy: str, filt: bool, drones, speeds, conditions, seeds, task_seed: int) -> list[dict]:
+def jobs_for(settings: dict, policy: str, filt: bool, drones, speeds, conditions, seeds, task_seed: int,
+             arena_scale: float = 1.0) -> list[dict]:
     from deploy.skills import task_set
     nested = {"adapter": {}, "filter": {}}
     for k, v in settings.items():
@@ -33,7 +34,8 @@ def jobs_for(settings: dict, policy: str, filt: bool, drones, speeds, conditions
         tasks = task_set(n, np.random.default_rng(task_seed + n))
         for (tn, t), cond, seed, sp in itertools.product(tasks.items(), conditions, seeds, speeds):
             out.append({"drones": n, "task_name": tn, "task": t, "speed_limit": sp, "plant": "crazyflie", "condition": cond,
-                        "seed": seed, "policy": policy, "adapter": nested, "filter": filt, "skill": "search"})
+                        "seed": seed, "policy": policy, "adapter": nested, "filter": filt, "skill": "search",
+                        "arena_scale": arena_scale})
     return out
 
 
@@ -92,12 +94,14 @@ def main():
     ap.add_argument("--workers", type=int, default=30)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--init")
+    ap.add_argument("--arena-scale", type=float, default=1.0)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     space = {**SPACES["adapter"], **SPACES["filter"]} if args.space == "both" else SPACES[args.space]
     filt = args.space != "adapter"
     split = lambda s, f: [f(x) for x in s.split(",")]
-    cfg = (split(args.drones, int), split(args.speeds, float), args.conditions.split(","), split(args.seeds, int), args.task_seed)
+    cfg = (split(args.drones, int), split(args.speeds, float), args.conditions.split(","), split(args.seeds, int), args.task_seed,
+           args.arena_scale)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     optuna.logging.set_verbosity(optuna.logging.WARNING)

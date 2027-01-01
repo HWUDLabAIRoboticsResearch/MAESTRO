@@ -32,6 +32,18 @@ def takeoff_line(n: int, z: float = 0.5) -> np.ndarray:
     return np.column_stack([np.linspace(-half, half, n), np.full(n, -0.9), np.full(n, z)])
 
 
+def scale_task(task: dict, s: float) -> dict:
+    t = json.loads(json.dumps(task))
+    if "points" in t:
+        t["points"] = [[p[0] * s, p[1] * s, p[2]] for p in t["points"]]
+    if "goals" in t:
+        t["goals"] = {k: [g[0] * s, g[1] * s, g[2]] for k, g in t["goals"].items()}
+    if "figure8" in t:
+        f = t["figure8"]
+        f.update({"center": [c * s for c in f["center"]], "width": f["width"] * s, "length": f["length"] * s})
+    return t
+
+
 def tasks_for(n: int) -> dict:
     from deploy.nl_task import shape_points
     out = {"hover": {"kind": "hover"}}
@@ -54,8 +66,14 @@ def run_one(job: dict) -> dict:
     from deploy.task import TaskError
     n, task, cond = job["drones"], job["task"], CONDITIONS[job["condition"]]
     fleet = Fleet.from_profiles({f"cf{i}": "standard" for i in range(n)}, job["speed_limit"])
-    runner = SwarmRunner(job["policy"], fleet, job.get("adapter"), filter_enabled=job.get("filter", True))
+    s = float(job.get("arena_scale", 1.0))
     start = takeoff_line(n)
+    if s != 1.0:
+        fleet.box_lo[:, :2] *= s
+        fleet.box_hi[:, :2] *= s
+        start[:, :2] *= s
+        task = scale_task(task, s)
+    runner = SwarmRunner(job["policy"], fleet, job.get("adapter"), filter_enabled=job.get("filter", True), window=s != 1.0)
     if job["plant"] == "crazyflie":
         plant = CrazyfliePlant(start, runner.dt, seed=job["seed"], **cond)
     else:

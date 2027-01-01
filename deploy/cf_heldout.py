@@ -18,6 +18,7 @@ def main():
     ap.add_argument("--conditions", default="nominal,harsh,windy")
     ap.add_argument("--seeds", default="0,1")
     ap.add_argument("--task-seed", type=int, default=700)
+    ap.add_argument("--arena-scale", type=float, default=1.0)
     ap.add_argument("--workers", type=int, default=30)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -27,7 +28,7 @@ def main():
         method, seed, budget, policy, settings, filt = entry.split("|")
         flat = flat_settings(settings) if settings != "none" else {}
         for j in jobs_for(flat, str(ROOT / policy), filt == "on", split(args.drones, int), split(args.speeds, float),
-                          args.conditions.split(","), split(args.seeds, int), args.task_seed):
+                          args.conditions.split(","), split(args.seeds, int), args.task_seed, args.arena_scale):
             j.update({"skill": method, "policy_seed": seed, "budget": int(budget)})
             jobs.append(j)
     random.Random(0).shuffle(jobs)
