@@ -67,7 +67,7 @@ def run_one(job: dict) -> dict:
     n, task, cond = job["drones"], job["task"], CONDITIONS[job["condition"]]
     fleet = Fleet.from_profiles({f"cf{i}": "standard" for i in range(n)}, job["speed_limit"])
     s = float(job.get("arena_scale", 1.0))
-    start = takeoff_line(n)
+    start = np.array(task["start"], dtype=np.float64) if "start" in task else takeoff_line(n)
     if s != 1.0:
         fleet.box_lo[:, :2] *= s
         fleet.box_hi[:, :2] *= s

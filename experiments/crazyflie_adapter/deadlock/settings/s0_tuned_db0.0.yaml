@@ -1,0 +1,12 @@
+adapter:
+  gate: 0.2713
+  lead: 0.61946
+  sep: 0.0
+  sep_radius: 0.83626
+  speed: 0.527
+  track: 0.0
+filter:
+  d_safe: 0.21309
+  deadlock_bias: 0.0
+  gamma: 0.5
+  lookahead: 0.0

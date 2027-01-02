@@ -130,6 +130,12 @@ def large_task_set(n: int, rng: np.random.Generator) -> dict:
             perms.append(q)
     for j, q in enumerate(perms):
         out[f"swap_{j}"] = {"kind": "goto", "goals": {f"cf{i}": start[q[i]].tolist() for i in range(n)}}
+    r = max(0.75, n * 0.45 / (2 * np.pi))
+    if r <= min(-ARENA_LO[0], ARENA_HI[0]) - 0.15:
+        a0 = rng.uniform(0, 2 * np.pi)
+        ring = np.array([[r * np.cos(a0 + 2 * np.pi * i / n), r * np.sin(a0 + 2 * np.pi * i / n), 0.7] for i in range(n)])
+        out["cross"] = {"kind": "goto", "start": ring.tolist(),
+                        "goals": {f"cf{i}": [-ring[i, 0], -ring[i, 1], 0.7] for i in range(n)}}
     for speed in (0.2, 0.3, 0.4):
         out[f"figure8_{speed}"] = {"kind": "figure8", "figure8": {"center": [0.0, 0.0], "z": 0.75, "width": 1.6,
                                                                   "length": 2.0, "rotation": 0.0, "speed": speed}}
@@ -313,3 +319,16 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def path_conflict(start, goals, radius: float = 0.3, steps: int = 41) -> float:
+    start = np.asarray(start, dtype=np.float64)
+    goals = np.asarray(goals, dtype=np.float64)
+    n = len(start)
+    if n < 2:
+        return 0.0
+    t = np.linspace(0.0, 1.0, steps)[:, None, None]
+    path = start[None] + t * (goals - start)[None]
+    d = np.linalg.norm(path[:, :, None, :2] - path[:, None, :, :2], axis=-1).min(0)
+    iu = np.triu_indices(n, 1)
+    return float(np.mean(d[iu] < radius))

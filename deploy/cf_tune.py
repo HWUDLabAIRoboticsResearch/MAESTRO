@@ -66,9 +66,10 @@ def write_picks(out: Path, budgets=(10, 25, 50, 100)):
              **nest(best["settings"])}, sort_keys=False))
 
 
-def score(rows: list[dict], time_weight: float) -> dict:
+def score(rows: list[dict], time_weight: float, weights: dict | None = None) -> dict:
     rows = [r for r in rows if r["status"] != "rejected"]
-    ok = np.mean([r["status"] == "ok" for r in rows])
+    w = [float((weights or {}).get(f"{r['drones']}:{r['task_name']}", 1.0)) for r in rows]
+    ok = np.average([r["status"] == "ok" for r in rows], weights=w)
     times = [r["reached_s"] for r in rows if r["status"] == "ok" and r.get("reached_s") is not None]
     t = float(np.mean(times)) if times else 40.0
     steps = sum(r["drones"] * (300 if r["kind"] == "figure8" else 400 if r.get("reached_s") is None else int(round(r["reached_s"] * 10)) + 1)
@@ -95,6 +96,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--init")
     ap.add_argument("--arena-scale", type=float, default=1.0)
+    ap.add_argument("--weight", action="append", default=[])
+    ap.add_argument("--tasks", default="")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     space = {**SPACES["adapter"], **SPACES["filter"]} if args.space == "both" else SPACES[args.space]
@@ -123,8 +126,9 @@ def main():
                 trial = study.ask(dists)
                 params = dict(trial.params)
             t0 = time.time()
-            rows = pool.map(run_one, jobs_for(params, args.policy, filt, *cfg), chunksize=2)
-            res = score(rows, args.time_weight)
+            jobs = [j for j in jobs_for(params, args.policy, filt, *cfg) if not args.tasks or j["task_name"] in args.tasks.split(",")]
+            rows = pool.map(run_one, jobs, chunksize=2)
+            res = score(rows, args.time_weight, dict((k, float(v)) for k, v in (x.split("=") for x in args.weight)))
             if trial is None:
                 study.add_trial(optuna.trial.create_trial(params=params, distributions=dists, value=res["score"]))
             else:
