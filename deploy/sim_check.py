@@ -51,7 +51,7 @@ class CrazyfliePlant:
 
     def __init__(self, pos: np.ndarray, dt: float, seed: int = 0, pose_noise: float = 0.005, delay_steps: int = 1,
                  vel_smoothing: float = 0.5, wind: float = 0.0, ctrl_freq: int = 100, pyb_freq: int = 500,
-                 crash_tilt_deg: float = 80.0):
+                 crash_tilt_deg: float = 80.0, mass_scale: float = 1.0, thrust_scale: float = 1.0):
         import os
         os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "True")
         import pybullet as p
@@ -68,6 +68,11 @@ class CrazyfliePlant:
                                  physics=Physics.PYB_DRAG, pyb_freq=pyb_freq, ctrl_freq=ctrl_freq, gui=False,
                                  user_debug_gui=False)
         self.aviary.reset()
+        self.aviary.KF = self.aviary.KF * thrust_scale
+        self.aviary.KM = self.aviary.KM * thrust_scale
+        if mass_scale != 1.0:
+            for body in self.aviary.DRONE_IDS:
+                p.changeDynamics(int(body), -1, mass=float(self.aviary.M * mass_scale), physicsClientId=self.aviary.CLIENT)
         q0 = p.getQuaternionFromEuler([0, 0, 0])
         for i, body in enumerate(self.aviary.DRONE_IDS):
             p.resetBasePositionAndOrientation(int(body), pos[i].tolist(), q0, physicsClientId=self.aviary.CLIENT)

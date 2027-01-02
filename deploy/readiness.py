@@ -13,6 +13,9 @@ CONDITIONS = {
     "nominal": {"delay_steps": 1, "pose_noise": 0.005, "wind": 0.0},
     "harsh": {"delay_steps": 2, "pose_noise": 0.01, "wind": 0.01},
     "windy": {"delay_steps": 2, "pose_noise": 0.01, "wind": 0.03},
+    "payload": {"delay_steps": 2, "pose_noise": 0.01, "wind": 0.01, "mass_scale": 1.3},
+    "weak_motors": {"delay_steps": 3, "pose_noise": 0.01, "wind": 0.01, "thrust_scale": 0.85},
+    "degraded": {"delay_steps": 3, "pose_noise": 0.015, "wind": 0.02, "mass_scale": 1.15, "thrust_scale": 0.9},
 }
 SHAPES = {"line": 1.8, "circle": 0.5, "grid": 0.5, "triangle": 0.6, "v": 1.8}
 STATIC_SECONDS = 40.0
