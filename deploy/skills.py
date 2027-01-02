@@ -27,7 +27,17 @@ SKILLS = {
                             "label": "Point-mass PPO with the LLM-tuned adapter"},
     "straight_line": {"policy": "greedy", "adapter": None,
                       "label": "Straight to the target, with the collision filter"},
+    "finetune_integral": {"policy": "policies/checkpoints/budget/ft_s0_10000000",
+                          "adapter": "experiments/crazyflie_adapter/shift/integral/settings/integral_only_1.0.yaml",
+                          "label": "PPO fine-tuned for 10M steps, with the integral correction"},
+    "cotune_shared": {"policy": "policies/checkpoints/budget/pm_s0",
+                      "adapter": "experiments/crazyflie_adapter/mixed/search_none_s0/best_at_40.yaml",
+                      "label": "Point-mass PPO with one set of settings co-tuned on mixed fleets"},
+    "cotune_capability": {"policy": "policies/checkpoints/budget/pm_s0",
+                          "adapter": "experiments/crazyflie_adapter/mixed/search_capability_s0/best_at_40.yaml",
+                          "label": "Point-mass PPO with capability-based settings co-tuned on mixed fleets"},
 }
+MIXED_SKILLS = ("ppo_crazyflie", "straight_line", "finetune_integral", "cotune_shared", "cotune_capability")
 SPEEDS = (0.3, 0.5, 0.8)
 DEFAULT = ("ppo_crazyflie", 0.3)
 KINDS = ("hover", "formation", "goto", "figure8")
@@ -207,8 +217,12 @@ def load_cards(path: Path = CARDS) -> dict:
     return json.loads(Path(path).read_text())
 
 
-def select(cards: dict, kind: str, drones: int, cap: float, min_confidence: float = 0.9) -> dict:
+def select(cards: dict, kind: str, drones: int, cap: float, min_confidence: float = 0.9, task: dict | None = None) -> dict:
     entries = [c for c in cards["cards"] if c["kind"] == kind and c["speed"] <= cap + 1e-9]
+    if kind == "figure8" and task and entries:
+        need = float((task.get("figure8") or {}).get("speed", 0.0)) / (0.8 * float(task.get("speed") or 1.0))
+        fast = [c for c in entries if c["speed"] >= need - 1e-9]
+        entries = fast or [c for c in entries if c["speed"] == max(e["speed"] for e in entries)]
     if not entries:
         return {"skill": DEFAULT[0], "speed": min(DEFAULT[1], cap), "reason": f"no skill card for {kind}; using the default"}
     sizes = sorted({c["drones"] for c in entries})
@@ -238,7 +252,8 @@ def evaluate(cards: dict, rows: list[dict], caps, min_confidence: float) -> dict
     for r in rows:
         key = (r["drones"], r["task_name"], r["condition"], r["seed"])
         groups[key][(r["skill"], r["speed_limit"])] = r
-    complete = {k: v for k, v in groups.items() if len(v) == len(SKILLS) * len(SPEEDS)}
+    names = sorted({r["skill"] for r in rows})
+    complete = {k: v for k, v in groups.items() if len(v) == len(names) * len(SPEEDS)}
 
     def score(picked):
         ok = [r["status"] == "ok" for r in picked]
@@ -259,13 +274,14 @@ def evaluate(cards: dict, rows: list[dict], caps, min_confidence: float) -> dict
         picks = defaultdict(int)
         chosen = []
         for (n, _, _, _), runs in complete.items():
-            kind = next(iter(runs.values()))["kind"]
-            s = select(cards, kind, n, cap, min_confidence)
+            first = next(iter(runs.values()))
+            f8 = {"figure8": {"speed": float(first["task_name"].split("_")[1])}} if first["kind"] == "figure8" else None
+            s = select(cards, first["kind"], n, cap, min_confidence, f8)
             picks[f"{s['skill']}@{s['speed']}"] += 1
             chosen.append(runs[(s["skill"], s["speed"])])
         res["selector"] = score(chosen)
         res["selector_picks"] = dict(sorted(picks.items(), key=lambda kv: -kv[1]))
-        for name in SKILLS:
+        for name in names:
             for sp in SPEEDS:
                 if sp <= cap + 1e-9:
                     res[f"{name}@{sp}"] = score([runs[(name, sp)] for runs in complete.values()])
@@ -282,6 +298,7 @@ def main():
     s.add_argument("--task-seed", type=int, default=0)
     s.add_argument("--conditions", default="nominal,harsh,windy")
     s.add_argument("--workers", type=int, default=28)
+    s.add_argument("--skills", default="all")
     s.add_argument("--out", required=True)
     c = sub.add_parser("cards")
     c.add_argument("--sweep", required=True)
@@ -300,7 +317,8 @@ def main():
     args = ap.parse_args()
     if args.cmd == "sweep":
         jobs = sweep_jobs([int(x) for x in args.drones.split(",")], [int(x) for x in args.seeds.split(",")],
-                          args.task_seed, args.conditions.split(","))
+                          args.task_seed, args.conditions.split(","),
+                          None if args.skills == "all" else (MIXED_SKILLS if args.skills == "mixed" else args.skills.split(",")))
         run_sweep(jobs, Path(args.out), args.workers)
     elif args.cmd == "cards":
         cards = build_cards(load_rows(Path(args.sweep)))

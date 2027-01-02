@@ -117,7 +117,7 @@ def plan(args):
 def method_job(method: dict, task: dict, drones: int, cap: float) -> dict:
     if method["select"]:
         from deploy.skills import load_cards, select, skill_paths
-        pick = select(load_cards(), task["kind"], drones, cap)
+        pick = select(load_cards(Path(method["cards"])) if method.get("cards") else load_cards(), task["kind"], drones, cap, task=task)
         policy, adapter = skill_paths(pick["skill"])
         return {"policy": policy, "adapter": adapter, "speed_limit": pick["speed"], "picked": pick["skill"]}
     return {"policy": method["policy"], "adapter": method["settings"], "speed_limit": cap}
@@ -130,7 +130,8 @@ def fly(args):
     for entry in args.methods:
         name, policy, settings = entry.split("|")
         methods.append({"name": name, "policy": str(ROOT / policy) if policy not in ("select", "greedy") else policy,
-                        "settings": None if settings == "none" else str(ROOT / settings), "select": policy == "select"})
+                        "settings": None if settings == "none" or policy == "select" else str(ROOT / settings),
+                        "select": policy == "select", "cards": str(ROOT / settings) if policy == "select" and settings != "none" else None})
     jobs = []
     for p in plans:
         task = {k: v for k, v in p["task"].items() if k != "explanation"}
