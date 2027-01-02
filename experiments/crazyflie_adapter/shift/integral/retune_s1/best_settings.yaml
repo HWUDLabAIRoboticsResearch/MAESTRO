@@ -1,0 +1,16 @@
+trial: 25
+score: 0.8031339638622248
+success: 0.8586956521739131
+adapter:
+  speed: 0.5625
+  lead: 0.63348
+  track: 0.0
+  sep: 0.0
+  sep_radius: 0.72137
+  gate: 1.0
+  integral: 1.00476
+filter:
+  gamma: 1.07861
+  lookahead: 0.14388
+  d_safe: 0.19921
+  deadlock_bias: 0.0
