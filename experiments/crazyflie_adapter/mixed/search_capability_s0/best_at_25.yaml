@@ -1,0 +1,19 @@
+trial: 15
+score: 0.8673691746940901
+drone_steps: 5495619
+adapter:
+  lead: 0.66572
+  sep: 0.0
+  sep_radius: 0.60377
+  gate: 0.16237
+  speed.base: 0.45347
+  speed.b_load: -0.092
+  track.base: 0.0
+  track.b_load: 0.7957
+  integral.base: 0.63113
+  integral.b_load: 2.37218
+filter:
+  gamma: 0.5
+  lookahead: 0.0
+  d_safe: 0.19192
+  deadlock_bias: 0.0

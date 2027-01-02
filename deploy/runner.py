@@ -11,7 +11,7 @@ from deploy.policy import load_policy
 from deploy.task import Targets, resolve
 from envs.arena import ARENA_CENTER, ARENA_HALF, ARENA_HI, ARENA_LO
 from envs.swarm_core import build_observation
-from policies.adapter import CommandAdapter, FILTER_KEYS, load_settings
+from policies.adapter import CommandAdapter, FILTER_KEYS, load_settings, per_capability
 from robots.capabilities import load_profiles
 
 RUNTIME_FILTER_KEYS = tuple(k for k in COLLISION_FILTER_DEFAULTS if k != "enabled")
@@ -53,7 +53,7 @@ class Fleet:
 class SwarmRunner:
 
     def __init__(self, policy_dir: str | Path, fleet: Fleet, adapter: str | Path | dict | None = None,
-                 filter_enabled: bool | None = None, window: bool = False):
+                 filter_enabled: bool | None = None, window: bool = False, mass=None, thrust=None):
         self.policy = load_policy(policy_dir)
         self.window = window
         self.fleet = fleet
@@ -72,7 +72,9 @@ class SwarmRunner:
             cf["enabled"] = bool(filter_enabled)
         self.filter = cf
         self.adapter_settings = settings
-        self.act = CommandAdapter(self.policy, **settings["adapter"]) if settings["adapter"] else self.policy
+        ones = np.ones(len(fleet.names))
+        adapter_values = per_capability(settings["adapter"], ones if mass is None else mass, ones if thrust is None else thrust)
+        self.act = CommandAdapter(self.policy, **adapter_values) if adapter_values else self.policy
         if isinstance(self.act, CommandAdapter):
             self.act.dt = self.dt
         self.targets: Targets | None = None

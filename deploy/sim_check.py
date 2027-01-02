@@ -68,11 +68,16 @@ class CrazyfliePlant:
                                  physics=Physics.PYB_DRAG, pyb_freq=pyb_freq, ctrl_freq=ctrl_freq, gui=False,
                                  user_debug_gui=False)
         self.aviary.reset()
-        self.aviary.KF = self.aviary.KF * thrust_scale
-        self.aviary.KM = self.aviary.KM * thrust_scale
-        if mass_scale != 1.0:
-            for body in self.aviary.DRONE_IDS:
-                p.changeDynamics(int(body), -1, mass=float(self.aviary.M * mass_scale), physicsClientId=self.aviary.CLIENT)
+        thrust_scale = np.broadcast_to(np.asarray(thrust_scale, dtype=np.float64), (self.n,))
+        uniform = bool(np.all(thrust_scale == thrust_scale[0]))
+        if uniform:
+            self.aviary.KF = self.aviary.KF * thrust_scale[0]
+            self.aviary.KM = self.aviary.KM * thrust_scale[0]
+        self.rpm_scale = None if uniform else np.sqrt(thrust_scale)[:, None]
+        mass_scale = np.broadcast_to(np.asarray(mass_scale, dtype=np.float64), (self.n,))
+        for i, body in enumerate(self.aviary.DRONE_IDS):
+            if mass_scale[i] != 1.0:
+                p.changeDynamics(int(body), -1, mass=float(self.aviary.M * mass_scale[i]), physicsClientId=self.aviary.CLIENT)
         q0 = p.getQuaternionFromEuler([0, 0, 0])
         for i, body in enumerate(self.aviary.DRONE_IDS):
             p.resetBasePositionAndOrientation(int(body), pos[i].tolist(), q0, physicsClientId=self.aviary.CLIENT)
@@ -125,7 +130,7 @@ class CrazyfliePlant:
                 if self.wind > 0 and not self.crashed[i]:
                     p.applyExternalForce(int(body), -1, self.gust[i].tolist(), a.pos[i].tolist(), p.WORLD_FRAME,
                                          physicsClientId=a.CLIENT)
-            a.step(rpm)
+            a.step(rpm if self.rpm_scale is None else np.clip(rpm, 0.0, a.MAX_RPM) * self.rpm_scale)
             self.crashed |= (np.abs(a.rpy[:, :2]) > self.tilt_max).any(-1) | (a.pos[:, 2] < 0.05)
 
     def close(self):

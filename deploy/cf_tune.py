@@ -23,6 +23,32 @@ START = {"adapter.speed": 1.0, "adapter.lead": 0.0, "adapter.track": 0.0, "adapt
          "adapter.gate": 0.0, "adapter.integral": 0.0, "filter.gamma": 3.0, "filter.lookahead": 0.25, "filter.d_safe": 0.25, "filter.deadlock_bias": 0.1}
 
 
+def per_space(space: dict, mode: str, keys: list[str]):
+    from policies.adapter import LOAD_SLOPE, LOAD_TYPES
+    if mode == "none":
+        return space, dict
+    shared = lambda d: {k: v for k, v in d.items() if not (k.startswith("adapter.") and k[8:] in keys)}
+    out = shared(space)
+    for k in keys:
+        lo, hi = space[f"adapter.{k}"]
+        if mode == "type":
+            out.update({f"adapter.{t}.{k}": (lo, hi) for t in LOAD_TYPES})
+        else:
+            out[f"adapter.{k}.base"] = (lo, hi)
+            out[f"adapter.{k}.b_load"] = (-(hi - lo) * LOAD_SLOPE, (hi - lo) * LOAD_SLOPE)
+
+    def expand(flat: dict) -> dict:
+        d = shared(flat)
+        for k in keys:
+            v = flat.get(f"adapter.{k}", START[f"adapter.{k}"])
+            if mode == "type":
+                d.update({f"adapter.{t}.{k}": v for t in LOAD_TYPES})
+            else:
+                d.update({f"adapter.{k}.base": v, f"adapter.{k}.b_load": 0.0})
+        return d
+    return out, expand
+
+
 def jobs_for(settings: dict, policy: str, filt: bool, drones, speeds, conditions, seeds, task_seed: int,
              arena_scale: float = 1.0) -> list[dict]:
     from deploy.skills import task_set
@@ -55,7 +81,7 @@ def nest(settings: dict) -> dict:
     return nested
 
 
-def write_picks(out: Path, budgets=(10, 25, 50, 100)):
+def write_picks(out: Path, budgets=(10, 25, 40, 50, 100)):
     trials = [json.loads(line) for line in (out / "trials.jsonl").read_text().splitlines() if line.strip()]
     for b in budgets:
         pool = [t for t in trials if t["trial"] <= b]
@@ -99,9 +125,13 @@ def main():
     ap.add_argument("--arena-scale", type=float, default=1.0)
     ap.add_argument("--weight", action="append", default=[])
     ap.add_argument("--tasks", default="")
+    ap.add_argument("--per", choices=["none", "type", "capability"], default="none")
+    ap.add_argument("--per-keys", default="speed,track,integral")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     space = {**SPACES["adapter"], **SPACES["filter"]} if args.space == "both" else SPACES[args.space]
+    space, expand = per_space(space, args.per, args.per_keys.split(","))
+    start = expand(START)
     filt = args.space != "adapter"
     split = lambda s, f: [f(x) for x in s.split(",")]
     cfg = (split(args.drones, int), split(args.speeds, float), args.conditions.split(","), split(args.seeds, int), args.task_seed,
@@ -113,12 +143,12 @@ def main():
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.GPSampler(seed=args.seed))
     init = None
     if args.init:
-        init = {k: float(np.clip(v, *space[k])) for k, v in {**START, **flat_settings(args.init)}.items() if k in space}
+        init = {k: float(np.clip(v, *space[k])) for k, v in expand({**START, **flat_settings(args.init)}).items() if k in space}
     best, log = None, (out / "trials.jsonl").open("w")
     with Pool(args.workers) as pool:
         for i in range(args.trials + 1):
             if i == 0:
-                params = {k: START[k] for k in space}
+                params = {k: start[k] for k in space}
                 trial = None
             elif i == 1 and init is not None:
                 params = dict(init)

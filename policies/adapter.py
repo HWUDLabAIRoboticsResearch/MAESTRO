@@ -54,6 +54,35 @@ class CommandAdapter:
         return a.astype(np.float32)
 
 
+LOAD_TYPES = ("normal", "heavy", "weak")
+LOAD_SLOPE = 1.0 / 0.3
+
+
+def drone_types(mass: np.ndarray, thrust: np.ndarray) -> np.ndarray:
+    mass, thrust = np.asarray(mass, dtype=np.float64), np.asarray(thrust, dtype=np.float64)
+    load = mass / thrust - 1.0
+    return np.where(load < 0.05, "normal", np.where(mass - 1.0 >= 1.0 - thrust, "heavy", "weak"))
+
+
+def per_capability(adapter: dict, mass: np.ndarray, thrust: np.ndarray) -> dict:
+    if not any("." in k for k in adapter):
+        return dict(adapter)
+    mass, thrust = np.asarray(mass, dtype=np.float64), np.asarray(thrust, dtype=np.float64)
+    n, load, types = len(mass), mass / thrust - 1.0, drone_types(mass, thrust)
+    out = {k: np.full(n, float(adapter.get(k, v))) for k, v in ADAPTER_DEFAULTS.items()}
+    for key, v in adapter.items():
+        if "." not in key:
+            continue
+        a, b = key.split(".", 1)
+        if a in LOAD_TYPES:
+            out[b][types == a] = float(v)
+        elif b == "base":
+            out[a] = np.clip(float(v) + float(adapter.get(f"{a}.b_load", 0.0)) * load, *ADAPTER_BOUNDS[a])
+        elif b != "b_load":
+            raise ValueError(f"unknown adapter setting {key}")
+    return out
+
+
 def capability_features(fleet) -> dict:
     return {"b_speed": np.asarray(fleet.max_speed, dtype=np.float64) - 1.0,
             "b_lag": np.log(np.asarray(fleet.tau_scale) / np.asarray(fleet.accel_scale)) / np.log(20.0)}

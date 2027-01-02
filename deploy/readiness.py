@@ -16,7 +16,24 @@ CONDITIONS = {
     "payload": {"delay_steps": 2, "pose_noise": 0.01, "wind": 0.01, "mass_scale": 1.3},
     "weak_motors": {"delay_steps": 3, "pose_noise": 0.01, "wind": 0.01, "thrust_scale": 0.85},
     "degraded": {"delay_steps": 3, "pose_noise": 0.015, "wind": 0.02, "mass_scale": 1.15, "thrust_scale": 0.9},
+    "mixed": {"delay_steps": 2, "pose_noise": 0.01, "wind": 0.01, "mix": [[1.0, 1.0], [1.3, 1.0], [1.0, 0.85]]},
+    "mixed_unseen": {"delay_steps": 2, "pose_noise": 0.01, "wind": 0.01,
+                     "mix": [[1.0, 1.0], [1.15, 1.0], [1.45, 1.0], [1.0, 0.92], [1.2, 0.9]]},
 }
+
+
+def fleet_physics(cond: dict, n: int, seed: int) -> tuple[dict, np.ndarray, np.ndarray]:
+    cond = dict(cond)
+    mix = cond.pop("mix", None)
+    if mix is None:
+        mass = np.full(n, float(cond.get("mass_scale", 1.0)))
+        thrust = np.full(n, float(cond.get("thrust_scale", 1.0)))
+        return cond, mass, thrust
+    kinds = np.random.default_rng(1000 + seed).permutation(n) % len(mix)
+    mass = np.array([mix[k][0] for k in kinds], dtype=np.float64)
+    thrust = np.array([mix[k][1] for k in kinds], dtype=np.float64)
+    cond.update({"mass_scale": mass, "thrust_scale": thrust})
+    return cond, mass, thrust
 SHAPES = {"line": 1.8, "circle": 0.5, "grid": 0.5, "triangle": 0.6, "v": 1.8}
 STATIC_SECONDS = 40.0
 FIG8_SECONDS = 30.0
@@ -67,7 +84,8 @@ def run_one(job: dict) -> dict:
     from deploy.runner import Fleet, SwarmRunner
     from deploy.sim_check import CrazyfliePlant, Plant, fly
     from deploy.task import TaskError
-    n, task, cond = job["drones"], job["task"], CONDITIONS[job["condition"]]
+    n, task = job["drones"], job["task"]
+    cond, mass, thrust = fleet_physics(CONDITIONS[job["condition"]], n, job["seed"])
     fleet = Fleet.from_profiles({f"cf{i}": "standard" for i in range(n)}, job["speed_limit"])
     s = float(job.get("arena_scale", 1.0))
     start = np.array(task["start"], dtype=np.float64) if "start" in task else takeoff_line(n)
@@ -76,7 +94,8 @@ def run_one(job: dict) -> dict:
         fleet.box_hi[:, :2] *= s
         start[:, :2] *= s
         task = scale_task(task, s)
-    runner = SwarmRunner(job["policy"], fleet, job.get("adapter"), filter_enabled=job.get("filter", True), window=s != 1.0)
+    runner = SwarmRunner(job["policy"], fleet, job.get("adapter"), filter_enabled=job.get("filter", True), window=s != 1.0,
+                         mass=mass, thrust=thrust)
     if job["plant"] == "crazyflie":
         plant = CrazyfliePlant(start, runner.dt, seed=job["seed"], **cond)
     else:

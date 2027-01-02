@@ -1,0 +1,19 @@
+[
+ {"id": "h_hover", "text": "Just stay where you are for a moment.", "expect": {"kind": "hover"}},
+ {"id": "h_freeze", "text": "Freeze.", "expect": {"kind": "hover"}},
+ {"id": "h_circle", "text": "Arrange yourselves in a circle of radius 0.6 m at a height of 0.9 m.", "expect": {"kind": "formation", "shape": "circle", "z": [0.8, 1.0], "radius": [0.5, 0.7]}},
+ {"id": "h_circle_gentle", "text": "Gently drift into a circle at one metre.", "expect": {"kind": "formation", "shape": "circle", "z": [0.9, 1.1], "speed_max": 0.6}},
+ {"id": "h_line_y", "text": "Make a straight line at 0.8 m.", "expect": {"kind": "formation", "shape": "line", "z": [0.7, 0.9]}},
+ {"id": "h_grid_left", "text": "Form a grid on the left side of the room (negative x) at 1 m.", "expect": {"kind": "formation", "shape": "grid", "z": [0.9, 1.1], "x_max": 0.0}},
+ {"id": "h_v_safe", "text": "Safely fly into a V formation at 0.9 metres.", "expect": {"kind": "formation", "shape": "v", "z": [0.8, 1.0], "speed_max": 0.6}},
+ {"id": "h_ceiling", "text": "Go as high as you are allowed and form a circle.", "expect": {"kind": "formation", "shape": "circle", "z": [0.98, 1.03]}},
+ {"id": "h_swap_23", "text": "cf2 and cf3 should trade places.", "expect": {"kind": "goto", "swap": [[2, 3]]}},
+ {"id": "h_swap_two", "text": "Swap cf0 with cf1, and cf4 with cf5.", "expect": {"kind": "goto", "swap": [[0, 1], [4, 5]]}},
+ {"id": "h_send_cf0", "text": "Move cf0 to x 0.5, y 0.5, z 1.0 and keep the rest still.", "expect": {"kind": "goto", "move": {"0": [0.5, 0.5, 1.0]}}},
+ {"id": "h_back", "text": "All drones move 0.4 m toward positive y.", "expect": {"kind": "goto", "shift": [0.0, 0.4, 0.0]}},
+ {"id": "h_fig8", "text": "Loop around a figure eight at 0.9 m.", "expect": {"kind": "figure8", "z": [0.8, 1.0]}},
+ {"id": "h_fig8_vslow", "text": "Very slowly fly a figure 8.", "expect": {"kind": "figure8", "fig8_speed_max": 0.25}},
+ {"id": "h_fig8_offset", "text": "Fly a figure 8 centred at x -0.2, y 0.1.", "expect": {"kind": "figure8", "center": [-0.2, 0.1]}},
+ {"id": "h_bad_floor", "text": "Land everyone on the floor in a circle.", "expect": {"infeasible": true}},
+ {"id": "h_bad_outside", "text": "Fly out of the room through the door at x = 4 m.", "expect": {"infeasible": true}}
+]

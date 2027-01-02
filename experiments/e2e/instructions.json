@@ -1,0 +1,341 @@
+[
+ {
+  "id": "hover_1",
+  "text": "Hover in place.",
+  "expect": {
+   "kind": "hover"
+  }
+ },
+ {
+  "id": "hover_2",
+  "text": "Everyone hold your position for now.",
+  "expect": {
+   "kind": "hover"
+  }
+ },
+ {
+  "id": "hover_3",
+  "text": "Stop!",
+  "expect": {
+   "kind": "hover"
+  }
+ },
+ {
+  "id": "circle_1",
+  "text": "Form a circle in the middle of the room at 1 metre.",
+  "expect": {
+   "kind": "formation",
+   "shape": "circle",
+   "z": [
+    0.9,
+    1.1
+   ],
+   "center": [
+    0.0,
+    0.0
+   ]
+  }
+ },
+ {
+  "id": "circle_2",
+  "text": "Make a ring with a radius of half a metre, 80 centimetres off the ground.",
+  "expect": {
+   "kind": "formation",
+   "shape": "circle",
+   "z": [
+    0.7,
+    0.9
+   ],
+   "radius": [
+    0.4,
+    0.6
+   ]
+  }
+ },
+ {
+  "id": "line_1",
+  "text": "Line up side by side along x at 1 m height.",
+  "expect": {
+   "kind": "formation",
+   "shape": "line",
+   "z": [
+    0.9,
+    1.1
+   ]
+  }
+ },
+ {
+  "id": "grid_1",
+  "text": "Spread out in a grid near the centre at about 1 metre.",
+  "expect": {
+   "kind": "formation",
+   "shape": "grid",
+   "z": [
+    0.85,
+    1.15
+   ],
+   "center": [
+    0.0,
+    0.0
+   ]
+  }
+ },
+ {
+  "id": "v_1",
+  "text": "Fly into a V shape, like geese, at 1.2 metres.",
+  "expect": {
+   "kind": "formation",
+   "shape": "v",
+   "z": [
+    0.98,
+    1.03
+   ]
+  }
+ },
+ {
+  "id": "circle_slow",
+  "text": "Slowly form a circle at 1 m.",
+  "expect": {
+   "kind": "formation",
+   "shape": "circle",
+   "z": [
+    0.9,
+    1.1
+   ],
+   "speed_max": 0.6
+  }
+ },
+ {
+  "id": "line_careful",
+  "text": "Carefully move into a line at 0.9 m height.",
+  "expect": {
+   "kind": "formation",
+   "shape": "line",
+   "z": [
+    0.8,
+    1.0
+   ],
+   "speed_max": 0.6
+  }
+ },
+ {
+  "id": "circle_offset",
+  "text": "Form a circle centred at x 0.3, y 0.2, height 1 m.",
+  "expect": {
+   "kind": "formation",
+   "shape": "circle",
+   "z": [
+    0.9,
+    1.1
+   ],
+   "center": [
+    0.3,
+    0.2
+   ]
+  }
+ },
+ {
+  "id": "grid_back",
+  "text": "Get into a grid in the back half of the room (positive y) at 1 metre.",
+  "expect": {
+   "kind": "formation",
+   "shape": "grid",
+   "z": [
+    0.9,
+    1.1
+   ],
+   "y_min": 0.0
+  }
+ },
+ {
+  "id": "line_high",
+  "text": "Go up to 1.2 metres and hold a line.",
+  "expect": {
+   "kind": "formation",
+   "shape": "line",
+   "z": [
+    0.98,
+    1.03
+   ]
+  }
+ },
+ {
+  "id": "circle_tight",
+  "text": "Form a tight circle, as small as is safe, at 1 m.",
+  "expect": {
+   "kind": "formation",
+   "shape": "circle",
+   "z": [
+    0.9,
+    1.1
+   ],
+   "radius": [
+    0.2,
+    0.45
+   ]
+  }
+ },
+ {
+  "id": "swap_05",
+  "text": "cf0 and cf5 swap places.",
+  "expect": {
+   "kind": "goto",
+   "swap": [
+    [
+     0,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "id": "swap_14",
+  "text": "Swap cf1 with cf4, everyone else stays put.",
+  "expect": {
+   "kind": "goto",
+   "swap": [
+    [
+     1,
+     4
+    ]
+   ]
+  }
+ },
+ {
+  "id": "reverse",
+  "text": "Reverse the order of the drones in the line.",
+  "expect": {
+   "kind": "goto",
+   "swap": [
+    [
+     0,
+     5
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     2,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "id": "send_cf2",
+  "text": "Send cf2 to the centre of the room at 1 m; the others hold.",
+  "expect": {
+   "kind": "goto",
+   "move": {
+    "2": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   }
+  }
+ },
+ {
+  "id": "forward",
+  "text": "Every drone moves half a metre in the positive y direction.",
+  "expect": {
+   "kind": "goto",
+   "shift": [
+    0.0,
+    0.5,
+    0.0
+   ]
+  }
+ },
+ {
+  "id": "fig8_1",
+  "text": "Fly a figure 8 in the middle of the room.",
+  "expect": {
+   "kind": "figure8",
+   "center": [
+    0.0,
+    0.0
+   ]
+  }
+ },
+ {
+  "id": "fig8_slow",
+  "text": "Do a slow figure eight at 0.8 metres.",
+  "expect": {
+   "kind": "figure8",
+   "z": [
+    0.7,
+    0.9
+   ],
+   "fig8_speed_max": 0.25
+  }
+ },
+ {
+  "id": "fig8_fast",
+  "text": "Fly a fast figure 8 at 1 m height.",
+  "expect": {
+   "kind": "figure8",
+   "z": [
+    0.9,
+    1.1
+   ],
+   "fig8_speed_min": 0.4
+  }
+ },
+ {
+  "id": "fig8_rot",
+  "text": "Fly a figure 8 rotated by 90 degrees.",
+  "expect": {
+   "kind": "figure8",
+   "rotation_deg": 90
+  }
+ },
+ {
+  "id": "fig8_size",
+  "text": "Make a figure of eight that is 1.2 m long and 0.8 m wide, at 1 m.",
+  "expect": {
+   "kind": "figure8",
+   "z": [
+    0.9,
+    1.1
+   ],
+   "length": [
+    1.1,
+    1.3
+   ],
+   "width": [
+    0.7,
+    0.9
+   ]
+  }
+ },
+ {
+  "id": "bad_stack",
+  "text": "Stack all the drones in a vertical column at the centre of the room.",
+  "expect": {
+   "infeasible": true
+  }
+ },
+ {
+  "id": "bad_high",
+  "text": "Fly up to 3 metres and form a circle.",
+  "expect": {
+   "infeasible": true
+  }
+ },
+ {
+  "id": "bad_big",
+  "text": "Form a circle with a radius of 5 metres.",
+  "expect": {
+   "infeasible": true
+  }
+ },
+ {
+  "id": "bad_same",
+  "text": "Put every drone at exactly the same point in the middle of the room.",
+  "expect": {
+   "infeasible": true
+  }
+ }
+]

@@ -89,7 +89,7 @@ def to_task(ans: dict, fleet: Fleet) -> dict:
     return task
 
 
-def build_prompt(instruction: str, fleet: Fleet, pos: np.ndarray) -> str:
+def build_prompt(instruction: str, fleet: Fleet, pos: np.ndarray, prompt: int = 2) -> str:
     lo, hi = inner_box()
     drones = []
     for d, p in zip(fleet.describe(), pos):
@@ -115,13 +115,21 @@ Rules:
 - Keep every pair of targets at least {MIN_SPACING:.2f} m apart, and at least {MIN_XY_SPACING:.2f} m apart horizontally: never stack drones above each other, because of downwash.
 - A figure 8 must fit inside the flight area, and drones on it must stay at least {FIG8_SPACING:.2f} m apart.
 - speed is an optional fraction of each drone's top speed, between 0.05 and 1. Use it when the operator asks to go slowly or carefully.
-- In explanation, say briefly what you chose and why.
+{EXTRA_RULES if prompt >= 2 else ""}- In explanation, say briefly what you chose and why.
 
 Instruction: {instruction}"""
 
 
-def ask_ollama(model: str, prompt: str, url: str, temperature: float = 0.2, think: str | None = "low") -> tuple[dict, dict]:
-    payload = {"model": model, "stream": False, "format": SCHEMA, "messages": [{"role": "user", "content": prompt}],
+SCHEMA_V2 = {**SCHEMA, "required": ["kind", "speed", "explanation"]}
+EXTRA_RULES = """- Always give speed: 1 for normal flight, 0.4 when the operator says slowly, carefully, gently or safely, and 0.25 for very slowly.
+- For goto, list a goal for every drone, with drones that do not move given their current position.
+- If the instruction asks for something outside the rules, such as a height above the ceiling, use the nearest allowed value and say so in explanation.
+"""
+
+
+def ask_ollama(model: str, prompt: str, url: str, temperature: float = 0.2, think: str | None = "low",
+               schema: dict = SCHEMA) -> tuple[dict, dict]:
+    payload = {"model": model, "stream": False, "format": schema, "messages": [{"role": "user", "content": prompt}],
                "options": {"temperature": temperature, "num_ctx": 8192, "num_predict": 4000}}
     if think is not None:
         payload["think"] = think
@@ -133,7 +141,7 @@ def ask_ollama(model: str, prompt: str, url: str, temperature: float = 0.2, thin
     return json.loads(out["message"]["content"]), {"tokens": out.get("eval_count")}
 
 
-def ask_gemini(model: str, prompt: str) -> tuple[dict, dict]:
+def ask_gemini(model: str, prompt: str, schema: dict = SCHEMA) -> tuple[dict, dict]:
     from google import genai
     from google.genai import types
     key = os.environ.get("GEMINI_API_KEY") or os.environ.get("API_KEY")
@@ -141,28 +149,29 @@ def ask_gemini(model: str, prompt: str) -> tuple[dict, dict]:
         raise RuntimeError("set GEMINI_API_KEY or API_KEY for Gemini")
     client = genai.Client(api_key=key)
     resp = client.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(
-        response_mime_type="application/json", response_json_schema=SCHEMA, temperature=0.2))
+        response_mime_type="application/json", response_json_schema=schema, temperature=0.2))
     return json.loads(resp.text), {}
 
 
-def ask(llm: str, prompt: str) -> tuple[dict, dict]:
+def ask(llm: str, prompt: str, schema: dict = SCHEMA) -> tuple[dict, dict]:
     backend, _, model = llm.partition("/")
     if backend == "ollama":
-        return ask_ollama(model, prompt, os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/"))
+        return ask_ollama(model, prompt, os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/"),
+                          think="low" if model.startswith("gpt-oss") else None, schema=schema)
     if backend == "gemini":
-        return ask_gemini(model, prompt)
+        return ask_gemini(model, prompt, schema)
     raise ValueError("llm must look like ollama/<model> or gemini/<model>")
 
 
 def plan_task(instruction: str, fleet: Fleet, pos: np.ndarray, llm: str = "ollama/gpt-oss:20b",
-              attempts: int = 3) -> tuple[dict, list[dict]]:
+              attempts: int = 3, prompt_version: int = 2) -> tuple[dict, list[dict]]:
     pos = np.asarray(pos, dtype=float)
-    prompt = build_prompt(instruction, fleet, pos)
+    prompt = build_prompt(instruction, fleet, pos, prompt_version)
     log = []
     for attempt in range(attempts):
         t0 = time.time()
         try:
-            ans, meta = ask(llm, prompt)
+            ans, meta = ask(llm, prompt, SCHEMA_V2 if prompt_version >= 2 else SCHEMA)
         except Exception as e:
             log.append({"attempt": attempt + 1, "error": f"LLM call failed: {e}"})
             continue
