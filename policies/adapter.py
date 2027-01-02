@@ -7,10 +7,12 @@ import yaml
 
 from envs.arena import V_REF
 
-ADAPTER_DEFAULTS = {"lead": 0.0, "track": 0.0, "speed": 1.0, "sep": 0.0, "sep_radius": 0.4, "gate": 0.0}
-ADAPTER_BOUNDS = {"lead": (0.0, 2.0), "track": (0.0, 2.0), "speed": (0.2, 1.5), "sep": (0.0, 6.0), "sep_radius": (0.2, 1.0), "gate": (0.0, 1.0)}
+ADAPTER_DEFAULTS = {"lead": 0.0, "track": 0.0, "speed": 1.0, "sep": 0.0, "sep_radius": 0.4, "gate": 0.0, "integral": 0.0}
+ADAPTER_BOUNDS = {"lead": (0.0, 2.0), "track": (0.0, 2.0), "speed": (0.2, 1.5), "sep": (0.0, 6.0), "sep_radius": (0.2, 1.0), "gate": (0.0, 1.0),
+                  "integral": (0.0, 3.0)}
 CAPABILITY_TERMS = ("base", "b_speed", "b_lag")
 FILTER_KEYS = ("gamma", "lookahead", "d_safe", "deadlock_bias")
+INTEGRAL_RADIUS, INTEGRAL_LIMIT = 0.3, 0.2
 REL_TARGET, TARGET_VEL, MAX_SPEED, NEIGHBOURS = slice(6, 9), slice(9, 12), 12, slice(22, None)
 
 
@@ -22,6 +24,11 @@ class CommandAdapter:
             raise ValueError(f"unknown adapter settings: {sorted(unknown)}")
         self.policy_fn = policy_fn
         self.p = {k: np.asarray(v, dtype=np.float64) for k, v in {**ADAPTER_DEFAULTS, **params}.items()}
+        self.dt = 0.05
+        self.acc = None
+
+    def reset(self):
+        self.acc = None
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
         obs = np.asarray(obs, dtype=np.float64)
@@ -29,6 +36,13 @@ class CommandAdapter:
         ms = np.maximum(obs[:, MAX_SPEED] * V_REF, 1e-6)[:, None]
         a = p["speed"] * np.asarray(self.policy_fn(obs), dtype=np.float64)
         a = a + p["lead"] * obs[:, TARGET_VEL] * V_REF / ms + p["track"] * obs[:, REL_TARGET] / ms
+        if np.any(p["integral"] > 0):
+            rel = obs[:, REL_TARGET]
+            if self.acc is None or self.acc.shape != rel.shape:
+                self.acc = np.zeros_like(rel)
+            near = np.linalg.norm(rel, axis=-1, keepdims=True) < INTEGRAL_RADIUS
+            self.acc = np.clip(self.acc + np.where(near, rel * self.dt, 0.0), -INTEGRAL_LIMIT, INTEGRAL_LIMIT)
+            a = a + p["integral"] * self.acc / ms
         if np.any(p["sep"] > 0):
             nb = obs[:, NEIGHBOURS].reshape(len(obs), -1, 7)
             rel, rel_v, valid = nb[..., :3], nb[..., 3:6], nb[..., 6] > 0

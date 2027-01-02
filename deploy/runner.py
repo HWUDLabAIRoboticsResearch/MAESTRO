@@ -73,6 +73,8 @@ class SwarmRunner:
         self.filter = cf
         self.adapter_settings = settings
         self.act = CommandAdapter(self.policy, **settings["adapter"]) if settings["adapter"] else self.policy
+        if isinstance(self.act, CommandAdapter):
+            self.act.dt = self.dt
         self.targets: Targets | None = None
         self.t0 = 0.0
         self.prev_action = np.zeros((len(fleet.names), 3))
@@ -87,6 +89,8 @@ class SwarmRunner:
         self.targets = resolve(task, f.names, pos, f.max_speed, f.box_lo, f.box_hi)
         self.speed_scale = float(task.get("speed") or 1.0)
         self.t0 = float(t)
+        if isinstance(self.act, CommandAdapter):
+            self.act.reset()
         return self.targets
 
     def max_speed(self) -> np.ndarray:

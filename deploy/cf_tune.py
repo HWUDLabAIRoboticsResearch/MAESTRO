@@ -14,12 +14,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SPACES = {
     "adapter": {"adapter.speed": (0.2, 1.5), "adapter.lead": (0.0, 2.0), "adapter.track": (0.0, 2.0),
-                "adapter.sep": (0.0, 6.0), "adapter.sep_radius": (0.2, 1.0), "adapter.gate": (0.0, 1.0)},
+                "adapter.sep": (0.0, 6.0), "adapter.sep_radius": (0.2, 1.0), "adapter.gate": (0.0, 1.0),
+                "adapter.integral": (0.0, 3.0)},
     "filter": {"filter.gamma": (0.5, 20.0), "filter.lookahead": (0.0, 1.0), "filter.d_safe": (0.15, 0.5),
                "filter.deadlock_bias": (0.0, 0.5)},
 }
 START = {"adapter.speed": 1.0, "adapter.lead": 0.0, "adapter.track": 0.0, "adapter.sep": 0.0, "adapter.sep_radius": 0.4,
-         "adapter.gate": 0.0, "filter.gamma": 3.0, "filter.lookahead": 0.25, "filter.d_safe": 0.25, "filter.deadlock_bias": 0.1}
+         "adapter.gate": 0.0, "adapter.integral": 0.0, "filter.gamma": 3.0, "filter.lookahead": 0.25, "filter.d_safe": 0.25, "filter.deadlock_bias": 0.1}
 
 
 def jobs_for(settings: dict, policy: str, filt: bool, drones, speeds, conditions, seeds, task_seed: int,
